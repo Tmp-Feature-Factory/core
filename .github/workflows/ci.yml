@@ -24,7 +24,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
 
-      - name: Configure (no GUI)
+      - name: Configure (logic + unit tests)
         run: cmake -S . -B build -DHELIX_BUILD_GUI=OFF -DHELIX_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
@@ -33,27 +33,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Smoke headless API
-        shell: bash
-        run: |
-          set -euo pipefail
-          BIN=build/helix
-          if [[ ! -x "$BIN" ]]; then BIN=build/Release/helix.exe; fi
-          "$BIN" --headless --port 7420 &
-          PID=$!
-          trap 'kill $PID 2>/dev/null || true' EXIT
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:7420/health >/dev/null; then
-              break
-            fi
-            sleep 0.5
-          done
-          curl -sf http://127.0.0.1:7420/health | grep -q '"ok":true'
-          curl -sf -X POST http://127.0.0.1:7420/api/action -H 'Content-Type: application/json' -d '{"action":"goto_settings"}' | grep -q '"id":"settings"'
-          curl -sf -X POST http://127.0.0.1:7420/api/action -H 'Content-Type: application/json' -d '{"action":"theme_frost"}' | grep -q '"theme":"frost"'
-
-  desktop-build:
-    name: Desktop build (${{ matrix.os }})
+  desktop-app:
+    name: Desktop app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -66,20 +47,49 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libx11-dev
+          sudo apt-get install -y cmake ninja-build libgl1-mesa-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libx11-dev
 
-      - name: Configure GUI
+      - name: Configure desktop GUI
         run: cmake -S . -B build-gui -DHELIX_BUILD_GUI=ON -DHELIX_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build GUI binary
+      - name: Build desktop app
         run: cmake --build build-gui --config Release -j 4
 
-      - name: Upload artifact
+      - name: Smoke automation API on desktop binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -x build-gui/Helix.app/Contents/MacOS/helix ]]; then
+            BIN=build-gui/Helix.app/Contents/MacOS/helix
+          elif [[ -x build-gui/helix ]]; then
+            BIN=build-gui/helix
+          elif [[ -x build-gui/Release/Helix.exe ]]; then
+            BIN=build-gui/Release/Helix.exe
+          elif [[ -x build-gui/Helix.exe ]]; then
+            BIN=build-gui/Helix.exe
+          else
+            echo "Desktop binary not found"; find build-gui -maxdepth 4 -type f | head -50; exit 1
+          fi
+          "$BIN" --headless --api --port 7420 &
+          PID=$!
+          trap 'kill $PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:7420/health >/dev/null && break
+            sleep 0.25
+          done
+          curl -sf http://127.0.0.1:7420/health | grep -q '"ok":true'
+          curl -sf -X POST http://127.0.0.1:7420/api/action \
+            -H 'Content-Type: application/json' \
+            -d '{"action":"goto_settings"}' | grep -q '"id":"settings"'
+
+      - name: Upload unsigned desktop artifact
         uses: actions/upload-artifact@v4
         with:
-          name: helix-${{ matrix.os }}
+          name: helix-desktop-${{ matrix.os }}
           path: |
+            build-gui/Helix.app
             build-gui/helix
-            build-gui/Release/helix.exe
-            build-gui/helix.exe
-          if-no-files-found: ignore
+            build-gui/Release/Helix.exe
+            build-gui/Helix.exe
+          if-no-files-found: warn

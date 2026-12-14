@@ -1,0 +1,3 @@
+/Users/simo/Documents/projects/4d/ff-playground/core/build-gui/_deps/glfw-subbuild/CMakeFiles/glfw-populate.dir
+/Users/simo/Documents/projects/4d/ff-playground/core/build-gui/_deps/glfw-subbuild/CMakeFiles/edit_cache.dir
+/Users/simo/Documents/projects/4d/ff-playground/core/build-gui/_deps/glfw-subbuild/CMakeFiles/rebuild_cache.dir

@@ -124,8 +124,8 @@ void drawAboutScreen() {
   ImGui::Text("Helix Focus Timer");
   ImGui::Text("Version %s", HELIX_VERSION);
   ImGui::TextWrapped(
-      "A cross-platform desktop focus timer for deep work. "
-      "Built as a production-shaped playground app for Feature Factory.");
+      "A native desktop focus timer for deep work on macOS, Windows, and Linux. "
+      "Run focus blocks, review session history, and tune your rhythm in Settings.");
   ImGui::Spacing();
   ImGui::Text("Platform:");
 #if defined(HELIX_PLATFORM_MACOS)

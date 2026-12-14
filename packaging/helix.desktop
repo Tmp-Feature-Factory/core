@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Helix Focus Timer
+Comment=Native desktop focus timer
+Exec=helix
+Icon=helix
+Terminal=false
+Categories=Utility;Office;
+StartupWMClass=Helix

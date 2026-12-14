@@ -7,7 +7,6 @@
 
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -17,7 +16,7 @@ namespace {
 
 struct Options {
   bool headless = false;
-  bool gui = true;
+  bool enableApi = false;
   int port = 7420;
   std::string title = "Helix Focus Timer";
 };
@@ -25,17 +24,18 @@ struct Options {
 void printHelp() {
   std::cout
       << "Helix Focus Timer v" << HELIX_VERSION << "\n"
+      << "Native desktop focus timer for macOS, Windows, and Linux.\n\n"
       << "Usage: helix [options]\n"
-      << "  --headless       Run without GUI (HTTP API only)\n"
-      << "  --port <n>       HTTP control port (default 7420)\n"
-      << "  --no-api         Do not start the HTTP control API\n"
-      << "  --title <text>   Window title\n"
-      << "  --help           Show this help\n";
+      << "  (default)         Open the desktop app window\n"
+      << "  --api             Enable local automation port (for desktop e2e)\n"
+      << "  --port <n>        Automation port (default 7420; implies --api)\n"
+      << "  --headless        No window; keep process alive for automation\n"
+      << "  --title <text>    Window title\n"
+      << "  --help            Show this help\n";
 }
 
 Options parseArgs(int argc, char** argv) {
   Options opts;
-  bool api = true;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--help" || arg == "-h") {
@@ -44,15 +44,15 @@ Options parseArgs(int argc, char** argv) {
     }
     if (arg == "--headless") {
       opts.headless = true;
-      opts.gui = false;
       continue;
     }
-    if (arg == "--no-api") {
-      api = false;
+    if (arg == "--api") {
+      opts.enableApi = true;
       continue;
     }
     if (arg == "--port" && i + 1 < argc) {
       opts.port = std::atoi(argv[++i]);
+      opts.enableApi = true;
       continue;
     }
     if (arg == "--title" && i + 1 < argc) {
@@ -62,9 +62,6 @@ Options parseArgs(int argc, char** argv) {
     std::cerr << "Unknown argument: " << arg << "\n";
     printHelp();
     std::exit(2);
-  }
-  if (!api) {
-    opts.port = -1;
   }
   return opts;
 }
@@ -76,17 +73,21 @@ int main(int argc, char** argv) {
   helix::AppController app;
 
   std::unique_ptr<helix::HttpApiServer> api;
-  if (opts.port > 0) {
+  if (opts.enableApi) {
     api = std::make_unique<helix::HttpApiServer>(app, opts.port);
     if (!api->start()) {
-      std::cerr << "helix: failed to bind HTTP API on port " << opts.port << "\n";
+      std::cerr << "helix: failed to bind automation port " << opts.port << "\n";
       return 1;
     }
-    std::cout << "helix: API listening on http://127.0.0.1:" << opts.port << "\n";
+    std::cout << "helix: desktop automation on http://127.0.0.1:" << opts.port << "\n";
   }
 
-  if (opts.headless || !opts.gui) {
-    std::cout << "helix: headless mode — POST /api/action to drive screens\n";
+  if (opts.headless) {
+    if (!opts.enableApi) {
+      std::cerr << "helix: --headless requires --api (or --port)\n";
+      return 2;
+    }
+    std::cout << "helix: headless desktop process (screens driven via automation API)\n";
     while (true) {
       app.tick(1);
       std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
 #if defined(HELIX_HAS_GUI)
   return helix::runDesktopApp(app, opts.title.c_str());
 #else
-  std::cerr << "helix: GUI was not built; use --headless\n";
+  std::cerr << "helix: this build has no desktop GUI; rebuild with -DHELIX_BUILD_GUI=ON\n";
   return 1;
 #endif
 }

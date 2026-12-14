@@ -1,0 +1,9 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/simo/Documents/projects/4d/ff-playground/core/build-gui/cmake_install.cmake",
+		"/Users/simo/Documents/projects/4d/ff-playground/core/build-gui/_deps/glfw-build/cmake_install.cmake",
+		"/Users/simo/Documents/projects/4d/ff-playground/core/build-gui/_deps/glfw-build/src/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

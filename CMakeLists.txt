@@ -67,6 +67,25 @@ if(HELIX_BUILD_GUI)
   endif()
   target_compile_definitions(helix PRIVATE HELIX_HAS_GUI=1)
   target_link_libraries(helix PRIVATE helix_gui)
+
+  # Native desktop app packaging (unsigned).
+  if(APPLE)
+    set_target_properties(helix PROPERTIES
+      MACOSX_BUNDLE TRUE
+      MACOSX_BUNDLE_BUNDLE_NAME "Helix"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "app.helix.focus"
+      MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_INFO_STRING "Helix Focus Timer"
+      MACOSX_BUNDLE_LONG_VERSION_STRING "Helix Focus Timer ${PROJECT_VERSION}"
+      MACOSX_BUNDLE_COPYRIGHT "Helix"
+      OUTPUT_NAME "Helix"
+    )
+  elseif(WIN32)
+    set_target_properties(helix PROPERTIES OUTPUT_NAME "Helix")
+  else()
+    set_target_properties(helix PROPERTIES OUTPUT_NAME "helix")
+  endif()
 endif()
 
 if(HELIX_BUILD_TESTS)
@@ -91,4 +110,26 @@ if(HELIX_BUILD_TESTS)
   catch_discover_tests(helix_tests)
 endif()
 
-install(TARGETS helix RUNTIME DESTINATION bin)
+install(TARGETS helix
+  BUNDLE DESTINATION .
+  RUNTIME DESTINATION bin
+)
+
+if(UNIX AND NOT APPLE)
+  install(FILES packaging/helix.desktop DESTINATION share/applications)
+  install(FILES packaging/helix.svg DESTINATION share/icons/hicolor/scalable/apps)
+endif()
+
+# Unsigned desktop archives for CI artifacts.
+set(CPACK_PACKAGE_NAME "Helix")
+set(CPACK_PACKAGE_VENDOR "Helix")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Helix Focus Timer desktop app")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_GENERATOR "TGZ")
+if(WIN32)
+  set(CPACK_GENERATOR "ZIP")
+elseif(APPLE)
+  set(CPACK_GENERATOR "DragNDrop;TGZ")
+  set(CPACK_DMG_VOLUME_NAME "Helix")
+endif()
+include(CPack)
