@@ -17,6 +17,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #ifndef IM_PI
@@ -46,31 +47,39 @@ ThemePalette paletteFor(const std::string& theme) {
   ThemePalette p{};
   p.bg0 = IM_COL32(6, 8, 18, 255);
   p.bg1 = IM_COL32(12, 16, 36, 255);
-  p.panel = IM_COL32(14, 18, 42, 210);
-  p.panelBorder = IM_COL32(80, 120, 255, 55);
-  p.text = IM_COL32(236, 244, 255, 255);
-  p.muted = IM_COL32(140, 160, 200, 200);
-  p.danger = IM_COL32(255, 90, 130, 255);
-  p.ok = IM_COL32(80, 255, 200, 255);
+  p.panel = IM_COL32(14, 18, 42, 230);
+  p.panelBorder = IM_COL32(120, 160, 255, 90);
+  p.text = IM_COL32(248, 250, 255, 255);
+  // Secondary copy stays readable on navy (~4.5:1-ish vs panel)
+  p.muted = IM_COL32(190, 205, 235, 255);
+  p.danger = IM_COL32(255, 110, 140, 255);
+  p.ok = IM_COL32(90, 255, 210, 255);
 
   if (theme == "frost") {
-    p.accentVec = ImVec4(0.35f, 0.85f, 1.0f, 1.0f);
-    p.accent = IM_COL32(70, 220, 255, 255);
-    p.accentSoft = IM_COL32(70, 220, 255, 40);
-    p.accentGlow = IM_COL32(70, 220, 255, 90);
+    p.accentVec = ImVec4(0.40f, 0.88f, 1.0f, 1.0f);
+    p.accent = IM_COL32(80, 225, 255, 255);
+    p.accentSoft = IM_COL32(80, 225, 255, 55);
+    p.accentGlow = IM_COL32(80, 225, 255, 160);
   } else if (theme == "moss") {
-    p.accentVec = ImVec4(0.35f, 1.0f, 0.72f, 1.0f);
-    p.accent = IM_COL32(70, 255, 180, 255);
-    p.accentSoft = IM_COL32(70, 255, 180, 40);
-    p.accentGlow = IM_COL32(70, 255, 180, 90);
+    p.accentVec = ImVec4(0.40f, 1.0f, 0.75f, 1.0f);
+    p.accent = IM_COL32(80, 255, 190, 255);
+    p.accentSoft = IM_COL32(80, 255, 190, 55);
+    p.accentGlow = IM_COL32(80, 255, 190, 160);
   } else {
     // ember → hot magenta / plasma
-    p.accentVec = ImVec4(1.0f, 0.35f, 0.72f, 1.0f);
-    p.accent = IM_COL32(255, 70, 180, 255);
-    p.accentSoft = IM_COL32(255, 70, 180, 40);
-    p.accentGlow = IM_COL32(255, 70, 180, 90);
+    p.accentVec = ImVec4(1.0f, 0.45f, 0.78f, 1.0f);
+    p.accent = IM_COL32(255, 95, 190, 255);
+    p.accentSoft = IM_COL32(255, 95, 190, 55);
+    p.accentGlow = IM_COL32(255, 95, 190, 170);
   }
   return p;
+}
+
+/** Visible label only — strip ImGui "##id" suffix if present. */
+std::string displayLabel(const char* label) {
+  const char* hash = std::strstr(label, "##");
+  if (!hash) return label;
+  return std::string(label, static_cast<std::size_t>(hash - label));
 }
 
 void applyFuturisticStyle(ImGuiStyle& style, const ThemePalette& pal) {
@@ -94,7 +103,7 @@ void applyFuturisticStyle(ImGuiStyle& style, const ThemePalette& pal) {
   c[ImGuiCol_ChildBg] = ImVec4(0.05f, 0.07f, 0.14f, 0.72f);
   c[ImGuiCol_Border] = ImVec4(pal.accentVec.x, pal.accentVec.y, pal.accentVec.z, 0.25f);
   c[ImGuiCol_Text] = ImVec4(0.92f, 0.96f, 1.0f, 1.0f);
-  c[ImGuiCol_TextDisabled] = ImVec4(0.50f, 0.58f, 0.72f, 1.0f);
+  c[ImGuiCol_TextDisabled] = ImVec4(0.70f, 0.78f, 0.90f, 1.0f);
   c[ImGuiCol_Button] = ImVec4(pal.accentVec.x, pal.accentVec.y, pal.accentVec.z, 0.18f);
   c[ImGuiCol_ButtonHovered] = ImVec4(pal.accentVec.x, pal.accentVec.y, pal.accentVec.z, 0.35f);
   c[ImGuiCol_ButtonActive] = ImVec4(pal.accentVec.x, pal.accentVec.y, pal.accentVec.z, 0.55f);
@@ -171,23 +180,26 @@ void drawPanel(ImDrawList* dl, ImVec2 min, ImVec2 max, const ThemePalette& pal) 
 
 bool neonNavButton(const char* label, bool active, const ThemePalette& pal) {
   ImGui::PushID(label);
-  const ImVec2 size(96, 34);
+  const ImVec2 size(102, 36);
   const ImVec2 pos = ImGui::GetCursorScreenPos();
   const bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
   const bool pressed = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+  const std::string text = displayLabel(label);
 
   ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImU32 fill = active ? pal.accentGlow : (hovered ? pal.accentSoft : IM_COL32(20, 26, 55, 200));
-  const ImU32 border = active ? pal.accent : IM_COL32(90, 120, 200, 80);
+  const ImU32 fill = active ? pal.accentGlow : (hovered ? IM_COL32(36, 48, 92, 255) : IM_COL32(28, 36, 72, 255));
+  const ImU32 border = active ? pal.accent : IM_COL32(150, 175, 230, 140);
   dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), fill, 18.0f);
-  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, 18.0f, 0, active ? 2.0f : 1.0f);
+  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, 18.0f, 0, active ? 2.0f : 1.2f);
   if (active) {
-    dl->AddCircleFilled(ImVec2(pos.x + 14, pos.y + size.y * 0.5f), 3.5f, pal.accent, 12);
+    dl->AddCircleFilled(ImVec2(pos.x + 14, pos.y + size.y * 0.5f), 3.5f, IM_COL32(255, 255, 255, 255), 12);
   }
 
-  const ImVec2 textSize = ImGui::CalcTextSize(label);
+  const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
+  // Active: white on accent fill; idle: bright secondary (not dim purple)
+  const ImU32 textCol = active ? IM_COL32(255, 255, 255, 255) : pal.text;
   dl->AddText(ImVec2(pos.x + (size.x - textSize.x) * 0.5f + (active ? 4 : 0), pos.y + (size.y - textSize.y) * 0.5f),
-              active ? pal.text : pal.muted, label);
+              textCol, text.c_str());
 
   ImGui::InvisibleButton("##nav", size);
   ImGui::PopID();
@@ -199,12 +211,15 @@ bool primaryAction(const char* label, const ThemePalette& pal, ImVec2 size = ImV
   const ImVec2 pos = ImGui::GetCursorScreenPos();
   const bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
   const bool pressed = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+  const std::string text = displayLabel(label);
   ImDrawList* dl = ImGui::GetWindowDrawList();
-  dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), hovered ? pal.accent : pal.accentGlow, 21.0f);
-  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), pal.accent, 21.0f, 0, 1.5f);
-  const ImVec2 textSize = ImGui::CalcTextSize(label);
+  // Solid accent fill + white label for WCAG-friendly contrast
+  const ImU32 fill = hovered ? pal.accent : pal.accentGlow;
+  dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), fill, 21.0f);
+  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(255, 255, 255, 70), 21.0f, 0, 1.2f);
+  const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
   dl->AddText(ImVec2(pos.x + (size.x - textSize.x) * 0.5f, pos.y + (size.y - textSize.y) * 0.5f),
-              IM_COL32(8, 10, 24, 255), label);
+              IM_COL32(255, 255, 255, 255), text.c_str());
   ImGui::InvisibleButton("##primary", size);
   ImGui::PopID();
   return pressed;
@@ -215,12 +230,15 @@ bool ghostAction(const char* label, const ThemePalette& pal, ImVec2 size = ImVec
   const ImVec2 pos = ImGui::GetCursorScreenPos();
   const bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
   const bool pressed = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+  const std::string text = displayLabel(label);
   ImDrawList* dl = ImGui::GetWindowDrawList();
   dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y),
-                    hovered ? pal.accentSoft : IM_COL32(18, 24, 48, 180), 21.0f);
-  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), hovered ? pal.accent : pal.panelBorder, 21.0f, 0, 1.2f);
-  const ImVec2 textSize = ImGui::CalcTextSize(label);
-  dl->AddText(ImVec2(pos.x + (size.x - textSize.x) * 0.5f, pos.y + (size.y - textSize.y) * 0.5f), pal.text, label);
+                    hovered ? IM_COL32(42, 56, 110, 255) : IM_COL32(28, 36, 72, 255), 21.0f);
+  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), hovered ? pal.accent : IM_COL32(160, 180, 230, 150),
+              21.0f, 0, 1.2f);
+  const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
+  dl->AddText(ImVec2(pos.x + (size.x - textSize.x) * 0.5f, pos.y + (size.y - textSize.y) * 0.5f), pal.text,
+              text.c_str());
   ImGui::InvisibleButton("##ghost", size);
   ImGui::PopID();
   return pressed;
@@ -255,7 +273,11 @@ void drawOrbitalTimer(ImDrawList* dl, ImVec2 center, float radius, float progres
   dl->AddText(font, timeSize, ImVec2(center.x - timeSz.x * 0.5f, center.y - timeSz.y * 0.65f), pal.text, timeText);
 
   const ImVec2 phaseSz = ImGui::CalcTextSize(phaseText);
-  dl->AddText(ImVec2(center.x - phaseSz.x * 0.5f, center.y + 18.0f), pal.accent, phaseText);
+  // Bright accent label with a soft dark plate behind for contrast on the ring core
+  dl->AddRectFilled(ImVec2(center.x - phaseSz.x * 0.5f - 10, center.y + 14),
+                    ImVec2(center.x + phaseSz.x * 0.5f + 10, center.y + 14 + phaseSz.y + 8),
+                    IM_COL32(6, 10, 24, 200), 6.0f);
+  dl->AddText(ImVec2(center.x - phaseSz.x * 0.5f, center.y + 18.0f), IM_COL32(255, 255, 255, 255), phaseText);
 }
 
 void drawHeader(AppController& app, const ThemePalette& pal) {
@@ -312,12 +334,16 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
   std::snprintf(chipA, sizeof(chipA), "CYCLES  %d", snap.completedFocusCount);
   std::snprintf(chipB, sizeof(chipB), "SIGNAL  %s", snap.running ? "LIVE" : "IDLE");
   const ImVec2 chipPos(origin.x + 28, origin.y + avail.y - 110);
-  dl->AddRectFilled(chipPos, ImVec2(chipPos.x + 150, chipPos.y + 28), IM_COL32(20, 28, 60, 220), 8.0f);
-  dl->AddText(ImVec2(chipPos.x + 12, chipPos.y + 6), pal.muted, chipA);
-  dl->AddRectFilled(ImVec2(chipPos.x + 160, chipPos.y), ImVec2(chipPos.x + 320, chipPos.y + 28),
-                    IM_COL32(20, 28, 60, 220), 8.0f);
-  dl->AddCircleFilled(ImVec2(chipPos.x + 176, chipPos.y + 14), 4.0f, snap.running ? pal.ok : pal.muted, 10);
-  dl->AddText(ImVec2(chipPos.x + 188, chipPos.y + 6), pal.muted, chipB);
+  dl->AddRectFilled(chipPos, ImVec2(chipPos.x + 150, chipPos.y + 30), IM_COL32(24, 34, 72, 255), 8.0f);
+  dl->AddRect(chipPos, ImVec2(chipPos.x + 150, chipPos.y + 30), IM_COL32(160, 180, 230, 120), 8.0f);
+  dl->AddText(ImVec2(chipPos.x + 12, chipPos.y + 7), pal.text, chipA);
+  dl->AddRectFilled(ImVec2(chipPos.x + 160, chipPos.y), ImVec2(chipPos.x + 330, chipPos.y + 30),
+                    IM_COL32(24, 34, 72, 255), 8.0f);
+  dl->AddRect(ImVec2(chipPos.x + 160, chipPos.y), ImVec2(chipPos.x + 330, chipPos.y + 30),
+              IM_COL32(160, 180, 230, 120), 8.0f);
+  dl->AddCircleFilled(ImVec2(chipPos.x + 178, chipPos.y + 15), 4.5f, snap.running ? pal.ok : IM_COL32(210, 220, 240, 255),
+                      10);
+  dl->AddText(ImVec2(chipPos.x + 190, chipPos.y + 7), pal.text, chipB);
 
   ImGui::SetCursorScreenPos(ImVec2(origin.x + avail.x * 0.5f - 180, origin.y + avail.y - 70));
   if (snap.phase == TimerPhase::Idle) {
@@ -350,14 +376,14 @@ void drawSessionsScreen(AppController& app, const ThemePalette& pal) {
   ImGui::PushFont(ImGui::GetFont());
   dl->AddText(ImGui::GetFont(), 22.0f, ImGui::GetCursorScreenPos(), pal.text, "SESSION LOG");
   ImGui::Dummy(ImVec2(0, 28));
-  ImGui::TextColored(ImVec4(0.55f, 0.65f, 0.82f, 1), "Total focus  ·  %s",
+  ImGui::TextColored(ImVec4(0.82f, 0.88f, 1.0f, 1), "Total focus  ·  %s",
                      formatTime(app.sessions().totalFocusSeconds()).c_str());
   ImGui::SameLine(0, 24);
   if (ghostAction("Clear history", pal, ImVec2(130, 34))) app.performAction("clear");
 
   ImGui::Dummy(ImVec2(0, 8));
   if (app.sessions().size() == 0) {
-    ImGui::TextColored(ImVec4(0.5f, 0.58f, 0.72f, 1), "No telemetry yet. Complete a focus lock to archive a cycle.");
+    ImGui::TextColored(ImVec4(0.78f, 0.84f, 0.96f, 1), "No telemetry yet. Complete a focus lock to archive a cycle.");
   } else {
     for (const auto& s : app.sessions().all()) {
       const ImVec2 row = ImGui::GetCursorScreenPos();
@@ -386,18 +412,18 @@ void drawSettingsScreen(AppController& app, const ThemePalette& pal) {
   dl->AddText(ImGui::GetFont(), 22.0f, ImGui::GetCursorScreenPos(), pal.text, "SYSTEM CONFIG");
   ImGui::Dummy(ImVec2(0, 36));
 
-  ImGui::TextColored(ImVec4(0.55f, 0.65f, 0.82f, 1), "FOCUS LENGTH");
+  ImGui::TextColored(ImVec4(0.82f, 0.88f, 1.0f, 1), "FOCUS LENGTH");
   ImGui::Text("%d min", s.focusMinutes);
   ImGui::SameLine();
-  if (ghostAction("−##focus", pal, ImVec2(42, 34))) app.performAction("focus_minus");
+  if (ghostAction("-##focus", pal, ImVec2(42, 34))) app.performAction("focus_minus");
   ImGui::SameLine();
   if (ghostAction("+##focus", pal, ImVec2(42, 34))) app.performAction("focus_plus");
 
   ImGui::Dummy(ImVec2(0, 6));
-  ImGui::TextColored(ImVec4(0.55f, 0.65f, 0.82f, 1), "BREAK LENGTH");
+  ImGui::TextColored(ImVec4(0.82f, 0.88f, 1.0f, 1), "BREAK LENGTH");
   ImGui::Text("%d min", s.breakMinutes);
   ImGui::SameLine();
-  if (ghostAction("−##break", pal, ImVec2(42, 34))) app.performAction("break_minus");
+  if (ghostAction("-##break", pal, ImVec2(42, 34))) app.performAction("break_minus");
   ImGui::SameLine();
   if (ghostAction("+##break", pal, ImVec2(42, 34))) app.performAction("break_plus");
 
@@ -408,20 +434,20 @@ void drawSettingsScreen(AppController& app, const ThemePalette& pal) {
   }
 
   ImGui::Dummy(ImVec2(0, 10));
-  ImGui::TextColored(ImVec4(0.55f, 0.65f, 0.82f, 1), "CHROMATIC FIELD");
+  ImGui::TextColored(ImVec4(0.82f, 0.88f, 1.0f, 1), "CHROMATIC FIELD");
   ImGui::Dummy(ImVec2(0, 4));
-  if (s.theme == "ember" ? primaryAction("Plasma", pal, ImVec2(100, 36))
-                         : ghostAction("Plasma", pal, ImVec2(100, 36))) {
+  if (s.theme == "ember" ? primaryAction("Plasma##theme", pal, ImVec2(100, 36))
+                         : ghostAction("Plasma##theme", pal, ImVec2(100, 36))) {
     app.performAction("theme_ember");
   }
   ImGui::SameLine();
-  if (s.theme == "frost" ? primaryAction("Cryo", pal, ImVec2(100, 36))
-                         : ghostAction("Cryo", pal, ImVec2(100, 36))) {
+  if (s.theme == "frost" ? primaryAction("Cryo##theme", pal, ImVec2(100, 36))
+                         : ghostAction("Cryo##theme", pal, ImVec2(100, 36))) {
     app.performAction("theme_frost");
   }
   ImGui::SameLine();
-  if (s.theme == "moss" ? primaryAction("Ion", pal, ImVec2(100, 36))
-                        : ghostAction("Ion", pal, ImVec2(100, 36))) {
+  if (s.theme == "moss" ? primaryAction("Ion##theme", pal, ImVec2(100, 36))
+                        : ghostAction("Ion##theme", pal, ImVec2(100, 36))) {
     app.performAction("theme_moss");
   }
 
@@ -485,7 +511,7 @@ int runDesktopApp(AppController& app, const char* title) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
-  io.FontGlobalScale = 1.05f;
+  io.FontGlobalScale = 1.12f;
 
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init("#version 330");
