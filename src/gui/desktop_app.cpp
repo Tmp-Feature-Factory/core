@@ -28,9 +28,10 @@ namespace helix {
 
 namespace {
 
-constexpr float kPad = 28.0f;
-constexpr float kGap = 12.0f;
-constexpr float kRowH = 40.0f;
+constexpr float kShellPad = 28.0f;
+constexpr float kPanelPad = 36.0f;
+constexpr float kGap = 14.0f;
+constexpr float kContentMaxW = 640.0f;
 
 struct ThemePalette {
   ImU32 accent;
@@ -52,9 +53,9 @@ ThemePalette paletteFor(const std::string& theme) {
   ThemePalette p{};
   p.bg0 = IM_COL32(5, 7, 16, 255);
   p.bg1 = IM_COL32(10, 14, 32, 255);
-  p.panel = IM_COL32(16, 22, 48, 240);
-  p.panelBorder = IM_COL32(130, 165, 255, 110);
-  p.surface = IM_COL32(26, 36, 72, 255);
+  p.panel = IM_COL32(16, 22, 48, 245);
+  p.panelBorder = IM_COL32(140, 170, 255, 120);
+  p.surface = IM_COL32(28, 38, 76, 255);
   p.text = IM_COL32(248, 250, 255, 255);
   p.muted = IM_COL32(186, 200, 230, 255);
   p.danger = IM_COL32(255, 110, 140, 255);
@@ -64,17 +65,17 @@ ThemePalette paletteFor(const std::string& theme) {
     p.accentVec = ImVec4(0.40f, 0.88f, 1.0f, 1.0f);
     p.accent = IM_COL32(80, 225, 255, 255);
     p.accentSoft = IM_COL32(80, 225, 255, 50);
-    p.accentGlow = IM_COL32(40, 150, 210, 255);
+    p.accentGlow = IM_COL32(35, 140, 200, 255);
   } else if (theme == "moss") {
     p.accentVec = ImVec4(0.40f, 1.0f, 0.75f, 1.0f);
     p.accent = IM_COL32(80, 255, 190, 255);
     p.accentSoft = IM_COL32(80, 255, 190, 50);
-    p.accentGlow = IM_COL32(30, 160, 120, 255);
+    p.accentGlow = IM_COL32(28, 150, 115, 255);
   } else {
     p.accentVec = ImVec4(1.0f, 0.45f, 0.78f, 1.0f);
     p.accent = IM_COL32(255, 95, 190, 255);
     p.accentSoft = IM_COL32(255, 95, 190, 50);
-    p.accentGlow = IM_COL32(190, 50, 130, 255);
+    p.accentGlow = IM_COL32(180, 45, 125, 255);
   }
   return p;
 }
@@ -87,13 +88,13 @@ std::string displayLabel(const char* label) {
 
 void applyStyle(ImGuiStyle& style, const ThemePalette& pal) {
   style.WindowRounding = 0.0f;
-  style.ChildRounding = 18.0f;
+  style.ChildRounding = 0.0f;
   style.FrameRounding = 10.0f;
   style.WindowBorderSize = 0.0f;
   style.FrameBorderSize = 0.0f;
+  style.WindowPadding = ImVec2(0, 0); // we own all padding explicitly
   style.ItemSpacing = ImVec2(10, 10);
   style.ItemInnerSpacing = ImVec2(8, 6);
-  style.WindowPadding = ImVec2(24, 20);
   style.FramePadding = ImVec2(12, 8);
   style.ScrollbarSize = 10.0f;
 
@@ -127,54 +128,65 @@ const char* phaseLabel(TimerPhase phase) {
 void drawBackdrop(ImDrawList* dl, ImVec2 origin, ImVec2 size, const ThemePalette& pal, float t) {
   dl->AddRectFilledMultiColor(origin, ImVec2(origin.x + size.x, origin.y + size.y), pal.bg0, pal.bg0, pal.bg1,
                               pal.bg1);
-  dl->AddCircleFilled(ImVec2(origin.x + size.x * 0.15f, origin.y + size.y * 0.2f), size.x * 0.26f, pal.accentSoft, 64);
-  dl->AddCircleFilled(ImVec2(origin.x + size.x * 0.85f, origin.y + size.y * 0.75f), size.x * 0.32f,
-                      IM_COL32(70, 50, 180, 30), 64);
-  const float gridY0 = origin.y + size.y * 0.68f;
+  dl->AddCircleFilled(ImVec2(origin.x + size.x * 0.18f, origin.y + size.y * 0.2f), size.x * 0.26f, pal.accentSoft, 64);
+  dl->AddCircleFilled(ImVec2(origin.x + size.x * 0.82f, origin.y + size.y * 0.78f), size.x * 0.3f,
+                      IM_COL32(70, 50, 180, 28), 64);
+  const float gridY0 = origin.y + size.y * 0.7f;
   for (int i = 0; i < 10; ++i) {
     const float y = gridY0 + i * i * 2.0f;
     if (y > origin.y + size.y) break;
-    dl->AddLine(ImVec2(origin.x, y), ImVec2(origin.x + size.x, y), IM_COL32(90, 140, 255, 18 + i), 1.0f);
+    dl->AddLine(ImVec2(origin.x, y), ImVec2(origin.x + size.x, y), IM_COL32(90, 140, 255, 16 + i), 1.0f);
   }
   const float scan = origin.y + std::fmod(t * 36.0f, size.y);
-  dl->AddRectFilled(ImVec2(origin.x, scan), ImVec2(origin.x + size.x, scan + 1.5f), IM_COL32(140, 200, 255, 28));
+  dl->AddRectFilled(ImVec2(origin.x, scan), ImVec2(origin.x + size.x, scan + 1.5f), IM_COL32(140, 200, 255, 24));
 }
 
-struct PanelScope {
-  ImVec2 origin{};
-  ImVec2 size{};
+void drawPanelFrame(ImDrawList* dl, ImVec2 min, ImVec2 max, const ThemePalette& pal) {
+  dl->AddRectFilled(min, max, pal.panel, 20.0f);
+  dl->AddRect(min, max, pal.panelBorder, 20.0f, 0, 1.5f);
+  const float tick = 16.0f;
+  dl->AddLine(ImVec2(min.x + 12, min.y + 4), ImVec2(min.x + 12 + tick, min.y + 4), pal.accent, 2.0f);
+  dl->AddLine(ImVec2(min.x + 4, min.y + 12), ImVec2(min.x + 4, min.y + 12 + tick), pal.accent, 2.0f);
+  dl->AddLine(ImVec2(max.x - 12 - tick, max.y - 4), ImVec2(max.x - 12, max.y - 4), pal.accent, 2.0f);
+  dl->AddLine(ImVec2(max.x - 4, max.y - 12 - tick), ImVec2(max.x - 4, max.y - 12), pal.accent, 2.0f);
+}
+
+struct Layout {
+  ImVec2 shellMin{};
+  ImVec2 shellMax{};
+  ImVec2 panelMin{};
+  ImVec2 panelMax{};
   ImVec2 contentMin{};
   ImVec2 contentMax{};
   float contentW = 0.0f;
+  float colX = 0.0f;
+  float colW = 0.0f;
 };
 
-PanelScope beginPanel(const char* id, const ThemePalette& pal) {
-  ImGui::BeginChild(id, ImVec2(0, 0), false, ImGuiWindowFlags_NoScrollbar);
+Layout beginShellPanel(const char* id, const ThemePalette& pal) {
+  // Child fills remaining space; we draw the panel edge-to-edge inside it.
+  ImGui::BeginChild(id, ImVec2(0, 0), false,
+                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
   ImDrawList* dl = ImGui::GetWindowDrawList();
-  PanelScope s;
-  s.origin = ImGui::GetCursorScreenPos();
-  s.size = ImGui::GetContentRegionAvail();
-  const ImVec2 max(s.origin.x + s.size.x, s.origin.y + s.size.y);
-  dl->AddRectFilled(s.origin, max, pal.panel, 18.0f);
-  dl->AddRect(s.origin, max, pal.panelBorder, 18.0f, 0, 1.4f);
-  const float tick = 14.0f;
-  dl->AddLine(ImVec2(s.origin.x + 10, s.origin.y + 3), ImVec2(s.origin.x + 10 + tick, s.origin.y + 3), pal.accent, 2.0f);
-  dl->AddLine(ImVec2(s.origin.x + 3, s.origin.y + 10), ImVec2(s.origin.x + 3, s.origin.y + 10 + tick), pal.accent, 2.0f);
-  dl->AddLine(ImVec2(max.x - 10 - tick, max.y - 3), ImVec2(max.x - 10, max.y - 3), pal.accent, 2.0f);
-  dl->AddLine(ImVec2(max.x - 3, max.y - 10 - tick), ImVec2(max.x - 3, max.y - 10), pal.accent, 2.0f);
 
-  s.contentMin = ImVec2(s.origin.x + kPad, s.origin.y + kPad);
-  s.contentMax = ImVec2(max.x - kPad, max.y - kPad);
-  s.contentW = s.contentMax.x - s.contentMin.x;
-  ImGui::SetCursorScreenPos(s.contentMin);
-  ImGui::PushItemWidth(s.contentW);
-  return s;
+  Layout L;
+  L.shellMin = ImGui::GetWindowPos();
+  L.shellMax = ImVec2(L.shellMin.x + ImGui::GetWindowSize().x, L.shellMin.y + ImGui::GetWindowSize().y);
+  L.panelMin = L.shellMin;
+  L.panelMax = L.shellMax;
+  drawPanelFrame(dl, L.panelMin, L.panelMax, pal);
+
+  L.contentMin = ImVec2(L.panelMin.x + kPanelPad, L.panelMin.y + kPanelPad);
+  L.contentMax = ImVec2(L.panelMax.x - kPanelPad, L.panelMax.y - kPanelPad);
+  L.contentW = L.contentMax.x - L.contentMin.x;
+  L.colW = std::min(L.contentW, kContentMaxW);
+  L.colX = L.contentMin.x + (L.contentW - L.colW) * 0.5f; // center column
+
+  ImGui::SetCursorScreenPos(ImVec2(L.colX, L.contentMin.y));
+  return L;
 }
 
-void endPanel() {
-  ImGui::PopItemWidth();
-  ImGui::EndChild();
-}
+void endShellPanel() { ImGui::EndChild(); }
 
 bool pillButton(const char* label, const ThemePalette& pal, ImVec2 size, bool primary) {
   ImGui::PushID(label);
@@ -184,20 +196,15 @@ bool pillButton(const char* label, const ThemePalette& pal, ImVec2 size, bool pr
   const std::string text = displayLabel(label);
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  ImU32 fill;
-  ImU32 border;
-  ImU32 textCol = IM_COL32(255, 255, 255, 255);
-  if (primary) {
-    fill = hovered ? pal.accent : pal.accentGlow;
-    border = IM_COL32(255, 255, 255, 80);
-  } else {
-    fill = hovered ? IM_COL32(42, 56, 110, 255) : pal.surface;
-    border = hovered ? pal.accent : IM_COL32(160, 180, 230, 150);
-  }
+  const ImU32 fill = primary ? (hovered ? pal.accent : pal.accentGlow)
+                             : (hovered ? IM_COL32(44, 58, 112, 255) : pal.surface);
+  const ImU32 border = primary ? IM_COL32(255, 255, 255, 90)
+                               : (hovered ? pal.accent : IM_COL32(160, 180, 230, 150));
   dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), fill, size.y * 0.5f);
   dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, size.y * 0.5f, 0, 1.2f);
   const ImVec2 ts = ImGui::CalcTextSize(text.c_str());
-  dl->AddText(ImVec2(pos.x + (size.x - ts.x) * 0.5f, pos.y + (size.y - ts.y) * 0.5f), textCol, text.c_str());
+  dl->AddText(ImVec2(pos.x + (size.x - ts.x) * 0.5f, pos.y + (size.y - ts.y) * 0.5f), IM_COL32(255, 255, 255, 255),
+              text.c_str());
   ImGui::InvisibleButton("##pill", size);
   ImGui::PopID();
   return pressed;
@@ -205,18 +212,16 @@ bool pillButton(const char* label, const ThemePalette& pal, ImVec2 size, bool pr
 
 bool navTab(const char* label, bool active, const ThemePalette& pal) {
   ImGui::PushID(label);
-  const ImVec2 size(108, 38);
+  const ImVec2 size(118, 40);
   const ImVec2 pos = ImGui::GetCursorScreenPos();
   const bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
   const bool pressed = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const ImU32 fill = active ? pal.accentGlow : (hovered ? IM_COL32(36, 48, 92, 255) : pal.surface);
-  const ImU32 border = active ? pal.accent : IM_COL32(150, 175, 230, 130);
-  dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), fill, 19.0f);
-  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, 19.0f, 0, active ? 2.0f : 1.2f);
-  if (active) {
-    dl->AddCircleFilled(ImVec2(pos.x + 16, pos.y + size.y * 0.5f), 3.5f, IM_COL32(255, 255, 255, 255), 12);
-  }
+  const ImU32 border = active ? pal.accent : IM_COL32(150, 175, 230, 140);
+  dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), fill, 20.0f);
+  dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, 20.0f, 0, active ? 2.0f : 1.2f);
+  if (active) dl->AddCircleFilled(ImVec2(pos.x + 18, pos.y + size.y * 0.5f), 3.5f, IM_COL32(255, 255, 255, 255), 12);
   const ImVec2 ts = ImGui::CalcTextSize(label);
   dl->AddText(ImVec2(pos.x + (size.x - ts.x) * 0.5f + (active ? 6.0f : 0.0f), pos.y + (size.y - ts.y) * 0.5f),
               IM_COL32(255, 255, 255, 255), label);
@@ -225,11 +230,9 @@ bool navTab(const char* label, bool active, const ThemePalette& pal) {
   return pressed;
 }
 
-void sectionTitle(const char* title, const ThemePalette& pal) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  dl->AddText(ImGui::GetFont(), 22.0f, p, pal.text, title);
-  ImGui::Dummy(ImVec2(0, 30));
+float drawHeading(ImDrawList* dl, ImVec2 at, const char* title, const ThemePalette& pal) {
+  dl->AddText(ImGui::GetFont(), 24.0f, at, pal.text, title);
+  return 24.0f + 18.0f; // title + spacing under
 }
 
 void drawOrbitalTimer(ImDrawList* dl, ImVec2 center, float radius, float progress, const ThemePalette& pal,
@@ -261,13 +264,19 @@ void drawOrbitalTimer(ImDrawList* dl, ImVec2 center, float radius, float progres
   dl->AddText(ImVec2(center.x - phaseSz.x * 0.5f, center.y + 21.0f), IM_COL32(255, 255, 255, 255), phaseText);
 }
 
-void drawHeader(AppController& app, const ThemePalette& pal) {
+void drawHeader(AppController& app, const ThemePalette& pal, float shellWidth) {
   ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  dl->AddText(ImGui::GetFont(), 28.0f, p, pal.text, "HELIX");
-  dl->AddText(ImVec2(p.x + 98, p.y + 11), pal.muted, "// FOCUS PROTOCOL");
-  ImGui::Dummy(ImVec2(0, 40));
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
 
+  // Brand row
+  dl->AddText(ImGui::GetFont(), 28.0f, origin, pal.text, "HELIX");
+  dl->AddText(ImVec2(origin.x + 100, origin.y + 12), pal.muted, "// FOCUS PROTOCOL");
+
+  // Centered nav under brand, matching content column width
+  const float navW = 118.0f * 4 + 10.0f * 3;
+  const float navX = origin.x + (shellWidth - navW) * 0.5f;
+  const float navY = origin.y + 52.0f;
+  ImGui::SetCursorScreenPos(ImVec2(navX, navY));
   if (navTab("Timer", app.screens().current() == ScreenId::Timer, pal)) app.screens().navigateTo(ScreenId::Timer);
   ImGui::SameLine(0, 10);
   if (navTab("Sessions", app.screens().current() == ScreenId::Sessions, pal))
@@ -277,7 +286,8 @@ void drawHeader(AppController& app, const ThemePalette& pal) {
     app.screens().navigateTo(ScreenId::Settings);
   ImGui::SameLine(0, 10);
   if (navTab("About", app.screens().current() == ScreenId::About, pal)) app.screens().navigateTo(ScreenId::About);
-  ImGui::Dummy(ImVec2(0, 16));
+
+  ImGui::SetCursorScreenPos(ImVec2(origin.x, navY + 40.0f + 20.0f));
 }
 
 void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
@@ -289,31 +299,28 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
     progress = 1.0f - static_cast<float>(snap.remainingSeconds) / static_cast<float>(snap.totalSeconds);
   }
 
-  const PanelScope panel = beginPanel("timer_panel", pal);
+  const Layout L = beginShellPanel("timer_panel", pal);
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  // Orbital chronograph centered in upper content area
-  const float footerH = 88.0f;
-  const ImVec2 center(panel.contentMin.x + panel.contentW * 0.5f,
-                      panel.contentMin.y + (panel.contentMax.y - panel.contentMin.y - footerH) * 0.48f);
-  const float radius = std::min(panel.contentW, panel.contentMax.y - panel.contentMin.y - footerH) * 0.30f;
-  const float pulse = 0.5f + 0.5f * std::sin(t * 2.4f);
-  drawOrbitalTimer(dl, center, radius, progress, pal, formatTime(display).c_str(), phaseLabel(snap.phase), pulse);
+  const float footerH = 72.0f;
+  const ImVec2 center(L.colX + L.colW * 0.5f, L.contentMin.y + (L.contentMax.y - L.contentMin.y - footerH) * 0.45f);
+  const float radius = std::min(L.colW, L.contentMax.y - L.contentMin.y - footerH) * 0.32f;
+  drawOrbitalTimer(dl, center, radius, progress, pal, formatTime(display).c_str(), phaseLabel(snap.phase),
+                   0.5f + 0.5f * std::sin(t * 2.4f));
 
-  // Footer strip: chips left, actions right — one baseline
-  const float footerY = panel.contentMax.y - footerH + 8.0f;
-  const ImVec2 stripMin(panel.contentMin.x, footerY);
-  const ImVec2 stripMax(panel.contentMax.x, panel.contentMax.y);
-  dl->AddRectFilled(stripMin, stripMax, IM_COL32(10, 14, 32, 180), 14.0f);
-  dl->AddLine(stripMin, ImVec2(stripMax.x, stripMin.y), IM_COL32(130, 165, 255, 70), 1.0f);
+  // Footer inside content bounds, full content width (not only column) for balance
+  const float footerY = L.contentMax.y - footerH;
+  dl->AddRectFilled(ImVec2(L.contentMin.x, footerY), ImVec2(L.contentMax.x, L.contentMax.y), IM_COL32(10, 14, 32, 200),
+                    14.0f);
+  dl->AddLine(ImVec2(L.contentMin.x, footerY), ImVec2(L.contentMax.x, footerY), IM_COL32(130, 165, 255, 70), 1.0f);
 
+  const float chipY = footerY + (footerH - 36.0f) * 0.5f;
   char chipA[64];
   char chipB[64];
   std::snprintf(chipA, sizeof(chipA), "CYCLES  %d", snap.completedFocusCount);
   std::snprintf(chipB, sizeof(chipB), "SIGNAL  %s", snap.running ? "LIVE" : "IDLE");
 
-  const float chipY = footerY + (footerH - 36.0f) * 0.5f;
-  ImGui::SetCursorScreenPos(ImVec2(panel.contentMin.x + 14, chipY));
+  ImGui::SetCursorScreenPos(ImVec2(L.contentMin.x + 16, chipY));
   {
     const ImVec2 c0 = ImGui::GetCursorScreenPos();
     dl->AddRectFilled(c0, ImVec2(c0.x + 132, c0.y + 36), pal.surface, 10.0f);
@@ -327,17 +334,15 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
     const ImVec2 c0 = ImGui::GetCursorScreenPos();
     dl->AddRectFilled(c0, ImVec2(c0.x + 150, c0.y + 36), pal.surface, 10.0f);
     dl->AddRect(c0, ImVec2(c0.x + 150, c0.y + 36), IM_COL32(160, 180, 230, 120), 10.0f);
-    dl->AddCircleFilled(ImVec2(c0.x + 18, c0.y + 18), 4.5f,
-                        snap.running ? pal.ok : IM_COL32(210, 220, 240, 255), 10);
+    dl->AddCircleFilled(ImVec2(c0.x + 18, c0.y + 18), 4.5f, snap.running ? pal.ok : IM_COL32(210, 220, 240, 255), 10);
     dl->AddText(ImVec2(c0.x + 32, c0.y + 10), pal.text, chipB);
     ImGui::Dummy(ImVec2(150, 36));
   }
 
-  // Actions aligned to the right of the footer
-  const float actionsW = snap.phase == TimerPhase::Idle ? 140.0f + 10.0f + 120.0f
-                         : snap.running                 ? 110.0f + 10.0f + 100.0f + 10.0f + 100.0f
-                                                        : 110.0f + 10.0f + 100.0f;
-  ImGui::SetCursorScreenPos(ImVec2(panel.contentMax.x - actionsW - 14, chipY));
+  const float actionsW = snap.phase == TimerPhase::Idle   ? 270.0f
+                         : snap.running                   ? 330.0f
+                                                          : 220.0f;
+  ImGui::SetCursorScreenPos(ImVec2(L.contentMax.x - actionsW - 16, chipY));
   if (snap.phase == TimerPhase::Idle) {
     if (pillButton("Start focus", pal, ImVec2(140, 36), true)) app.performAction("start");
     ImGui::SameLine(0, 10);
@@ -354,167 +359,159 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
     if (pillButton("Reset", pal, ImVec2(100, 36), false)) app.performAction("reset");
   }
 
-  endPanel();
+  endShellPanel();
 }
 
 void drawSessionsScreen(AppController& app, const ThemePalette& pal) {
-  const PanelScope panel = beginPanel("sessions_panel", pal);
+  const Layout L = beginShellPanel("sessions_panel", pal);
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  sectionTitle("SESSION LOG", pal);
+  float y = L.contentMin.y;
+  y += drawHeading(dl, ImVec2(L.colX, y), "SESSION LOG", pal);
 
-  // Toolbar row: meta + clear — vertically centered together
-  const ImVec2 rowStart = ImGui::GetCursorScreenPos();
-  dl->AddRectFilled(rowStart, ImVec2(rowStart.x + panel.contentW, rowStart.y + kRowH + 8),
-                    IM_COL32(12, 16, 36, 160), 12.0f);
-  ImGui::SetCursorScreenPos(ImVec2(rowStart.x + 14, rowStart.y + 10));
+  // Toolbar
+  const float toolH = 48.0f;
+  dl->AddRectFilled(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + toolH), pal.surface, 12.0f);
+  dl->AddRect(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + toolH), IM_COL32(160, 180, 230, 90), 12.0f);
   char meta[96];
   std::snprintf(meta, sizeof(meta), "Total focus  ·  %s", formatTime(app.sessions().totalFocusSeconds()).c_str());
   const ImVec2 metaSz = ImGui::CalcTextSize(meta);
-  dl->AddText(ImVec2(rowStart.x + 14, rowStart.y + (kRowH + 8 - metaSz.y) * 0.5f), pal.muted, meta);
-
-  ImGui::SetCursorScreenPos(ImVec2(rowStart.x + panel.contentW - 140, rowStart.y + (kRowH + 8 - 34) * 0.5f));
+  dl->AddText(ImVec2(L.colX + 18, y + (toolH - metaSz.y) * 0.5f), pal.muted, meta);
+  ImGui::SetCursorScreenPos(ImVec2(L.colX + L.colW - 18 - 126, y + (toolH - 34) * 0.5f));
   if (pillButton("Clear history", pal, ImVec2(126, 34), false)) app.performAction("clear");
-  ImGui::SetCursorScreenPos(ImVec2(rowStart.x, rowStart.y + kRowH + 8 + kGap));
+  y += toolH + kGap;
 
   if (app.sessions().size() == 0) {
-    // Designed empty state
-    const float boxH = 180.0f;
-    const ImVec2 boxMin = ImGui::GetCursorScreenPos();
-    const ImVec2 boxMax(boxMin.x + panel.contentW, boxMin.y + boxH);
-    dl->AddRectFilled(boxMin, boxMax, pal.surface, 14.0f);
-    dl->AddRect(boxMin, boxMax, IM_COL32(160, 180, 230, 90), 14.0f, 0, 1.2f);
-    const ImVec2 mid(boxMin.x + panel.contentW * 0.5f, boxMin.y + 52);
-    dl->AddCircleFilled(mid, 22.0f, pal.accentSoft, 32);
-    dl->AddCircle(mid, 22.0f, pal.accent, 32, 2.0f);
-    dl->AddText(ImVec2(mid.x - 5, mid.y - 8), pal.accent, "+");
+    const float boxH = 200.0f;
+    dl->AddRectFilled(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + boxH), pal.surface, 14.0f);
+    dl->AddRect(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + boxH), IM_COL32(160, 180, 230, 90), 14.0f);
+    const ImVec2 mid(L.colX + L.colW * 0.5f, y + 70);
+    dl->AddCircleFilled(mid, 24.0f, pal.accentSoft, 32);
+    dl->AddCircle(mid, 24.0f, pal.accent, 32, 2.0f);
     const char* title = "No sessions yet";
-    const char* body = "Complete a focus lock on the Timer screen to archive a cycle here.";
+    const char* body = "Complete a focus lock on Timer to archive a cycle here.";
     const ImVec2 tsz = ImGui::CalcTextSize(title);
-    dl->AddText(ImVec2(mid.x - tsz.x * 0.5f, mid.y + 36), pal.text, title);
     const ImVec2 bsz = ImGui::CalcTextSize(body);
-    dl->AddText(ImVec2(mid.x - bsz.x * 0.5f, mid.y + 60), pal.muted, body);
-    ImGui::Dummy(ImVec2(panel.contentW, boxH));
+    dl->AddText(ImVec2(mid.x - tsz.x * 0.5f, mid.y + 40), pal.text, title);
+    dl->AddText(ImVec2(mid.x - bsz.x * 0.5f, mid.y + 66), pal.muted, body);
   } else {
+    ImGui::SetCursorScreenPos(ImVec2(L.colX, y));
     for (const auto& s : app.sessions().all()) {
       const ImVec2 row = ImGui::GetCursorScreenPos();
-      const float h = 52.0f;
-      dl->AddRectFilled(row, ImVec2(row.x + panel.contentW, row.y + h), pal.surface, 12.0f);
-      dl->AddRect(row, ImVec2(row.x + panel.contentW, row.y + h), IM_COL32(160, 180, 230, 80), 12.0f);
-      dl->AddCircleFilled(ImVec2(row.x + 22, row.y + h * 0.5f), 5.0f, s.completed ? pal.ok : pal.danger, 12);
+      const float h = 56.0f;
+      dl->AddRectFilled(row, ImVec2(row.x + L.colW, row.y + h), pal.surface, 12.0f);
+      dl->AddRect(row, ImVec2(row.x + L.colW, row.y + h), IM_COL32(160, 180, 230, 80), 12.0f);
+      dl->AddCircleFilled(ImVec2(row.x + 24, row.y + h * 0.5f), 5.0f, s.completed ? pal.ok : pal.danger, 12);
       char line[192];
       std::snprintf(line, sizeof(line), "%s    %s", s.id.c_str(), s.label.c_str());
-      dl->AddText(ImVec2(row.x + 40, row.y + 10), pal.text, line);
-      char dur[32];
-      std::snprintf(dur, sizeof(dur), "%s", formatTime(s.focusSeconds).c_str());
-      const ImVec2 dsz = ImGui::CalcTextSize(dur);
-      dl->AddText(ImVec2(row.x + panel.contentW - dsz.x - 18, row.y + (h - dsz.y) * 0.5f), pal.muted, dur);
-      ImGui::Dummy(ImVec2(panel.contentW, h + 8));
+      dl->AddText(ImVec2(row.x + 44, row.y + 18), pal.text, line);
+      const std::string dur = formatTime(s.focusSeconds);
+      const ImVec2 dsz = ImGui::CalcTextSize(dur.c_str());
+      dl->AddText(ImVec2(row.x + L.colW - dsz.x - 20, row.y + (h - dsz.y) * 0.5f), pal.muted, dur.c_str());
+      ImGui::Dummy(ImVec2(L.colW, h + 10));
     }
   }
 
-  endPanel();
-}
-
-void settingStepperRow(const char* caption, int value, const char* unit, const char* minusId, const char* plusId,
-                       const ThemePalette& pal, float width, const char* minusAction, const char* plusAction,
-                       AppController& app) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImVec2 row = ImGui::GetCursorScreenPos();
-  const float h = 64.0f;
-  dl->AddRectFilled(row, ImVec2(row.x + width, row.y + h), pal.surface, 14.0f);
-  dl->AddRect(row, ImVec2(row.x + width, row.y + h), IM_COL32(160, 180, 230, 90), 14.0f);
-  dl->AddText(ImVec2(row.x + 18, row.y + 12), pal.muted, caption);
-  char val[32];
-  std::snprintf(val, sizeof(val), "%d %s", value, unit);
-  dl->AddText(ImGui::GetFont(), 20.0f, ImVec2(row.x + 18, row.y + 32), pal.text, val);
-
-  ImGui::SetCursorScreenPos(ImVec2(row.x + width - 108, row.y + (h - 34) * 0.5f));
-  if (pillButton(minusId, pal, ImVec2(42, 34), false)) app.performAction(minusAction);
-  ImGui::SameLine(0, 8);
-  if (pillButton(plusId, pal, ImVec2(42, 34), false)) app.performAction(plusAction);
-  ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + h + kGap));
+  endShellPanel();
 }
 
 void drawSettingsScreen(AppController& app, const ThemePalette& pal) {
   const auto s = app.settings().get();
-  const PanelScope panel = beginPanel("settings_panel", pal);
+  const Layout L = beginShellPanel("settings_panel", pal);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  sectionTitle("SYSTEM CONFIG", pal);
+  float y = L.contentMin.y;
+  y += drawHeading(dl, ImVec2(L.colX, y), "SYSTEM CONFIG", pal);
 
-  settingStepperRow("FOCUS LENGTH", s.focusMinutes, "min", "-##focus", "+##focus", pal, panel.contentW,
-                    "focus_minus", "focus_plus", app);
-  settingStepperRow("BREAK LENGTH", s.breakMinutes, "min", "-##break", "+##break", pal, panel.contentW,
-                    "break_minus", "break_plus", app);
+  auto stepper = [&](const char* caption, int value, const char* minusId, const char* plusId, const char* minusAction,
+                     const char* plusAction) {
+    const float h = 72.0f;
+    dl->AddRectFilled(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + h), pal.surface, 14.0f);
+    dl->AddRect(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + h), IM_COL32(160, 180, 230, 90), 14.0f);
+    dl->AddText(ImVec2(L.colX + 22, y + 14), pal.muted, caption);
+    char val[32];
+    std::snprintf(val, sizeof(val), "%d min", value);
+    dl->AddText(ImGui::GetFont(), 22.0f, ImVec2(L.colX + 22, y + 36), pal.text, val);
+    ImGui::SetCursorScreenPos(ImVec2(L.colX + L.colW - 22 - 92, y + (h - 36) * 0.5f));
+    if (pillButton(minusId, pal, ImVec2(42, 36), false)) app.performAction(minusAction);
+    ImGui::SameLine(0, 8);
+    if (pillButton(plusId, pal, ImVec2(42, 36), false)) app.performAction(plusAction);
+    y += h + kGap;
+  };
 
-  // Sound card
+  stepper("FOCUS LENGTH", s.focusMinutes, "-##focus", "+##focus", "focus_minus", "focus_plus");
+  stepper("BREAK LENGTH", s.breakMinutes, "-##break", "+##break", "break_minus", "break_plus");
+
+  // Sound row
   {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 row = ImGui::GetCursorScreenPos();
     const float h = 56.0f;
-    dl->AddRectFilled(row, ImVec2(row.x + panel.contentW, row.y + h), pal.surface, 14.0f);
-    dl->AddRect(row, ImVec2(row.x + panel.contentW, row.y + h), IM_COL32(160, 180, 230, 90), 14.0f);
-    ImGui::SetCursorScreenPos(ImVec2(row.x + 18, row.y + (h - ImGui::GetFrameHeight()) * 0.5f));
+    dl->AddRectFilled(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + h), pal.surface, 14.0f);
+    dl->AddRect(ImVec2(L.colX, y), ImVec2(L.colX + L.colW, y + h), IM_COL32(160, 180, 230, 90), 14.0f);
+    ImGui::SetCursorScreenPos(ImVec2(L.colX + 22, y + (h - ImGui::GetFrameHeight()) * 0.5f));
     bool sound = s.soundEnabled;
     if (ImGui::Checkbox("Acoustic cue on phase complete", &sound) && sound != s.soundEnabled) {
       app.performAction("toggle_sound");
     }
-    ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + h + kGap));
+    y += h + kGap + 6.0f;
   }
 
-  ImGui::Dummy(ImVec2(0, 4));
-  ImGui::TextColored(ImVec4(0.82f, 0.88f, 1.0f, 1), "CHROMATIC FIELD");
-  ImGui::Dummy(ImVec2(0, 6));
-  if (s.theme == "ember" ? pillButton("Plasma##theme", pal, ImVec2(110, 38), true)
-                         : pillButton("Plasma##theme", pal, ImVec2(110, 38), false)) {
-    app.performAction("theme_ember");
-  }
-  ImGui::SameLine(0, 10);
-  if (s.theme == "frost" ? pillButton("Cryo##theme", pal, ImVec2(110, 38), true)
-                         : pillButton("Cryo##theme", pal, ImVec2(110, 38), false)) {
-    app.performAction("theme_frost");
-  }
-  ImGui::SameLine(0, 10);
-  if (s.theme == "moss" ? pillButton("Ion##theme", pal, ImVec2(110, 38), true)
-                        : pillButton("Ion##theme", pal, ImVec2(110, 38), false)) {
-    app.performAction("theme_moss");
-  }
+  dl->AddText(ImVec2(L.colX, y), pal.muted, "CHROMATIC FIELD");
+  y += 28.0f;
+  ImGui::SetCursorScreenPos(ImVec2(L.colX, y));
+  if (pillButton("Plasma##theme", pal, ImVec2(120, 40), s.theme == "ember")) app.performAction("theme_ember");
+  ImGui::SameLine(0, 12);
+  if (pillButton("Cryo##theme", pal, ImVec2(120, 40), s.theme == "frost")) app.performAction("theme_frost");
+  ImGui::SameLine(0, 12);
+  if (pillButton("Ion##theme", pal, ImVec2(120, 40), s.theme == "moss")) app.performAction("theme_moss");
 
-  endPanel();
+  endShellPanel();
 }
 
 void drawAboutScreen(const ThemePalette& pal) {
-  const PanelScope panel = beginPanel("about_panel", pal);
+  const Layout L = beginShellPanel("about_panel", pal);
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  sectionTitle("ABOUT HELIX", pal);
+  float y = L.contentMin.y;
+  y += drawHeading(dl, ImVec2(L.colX, y), "ABOUT HELIX", pal);
 
-  dl->AddRectFilled(ImGui::GetCursorScreenPos(),
-                    ImVec2(ImGui::GetCursorScreenPos().x + panel.contentW, ImGui::GetCursorScreenPos().y + 160),
-                    pal.surface, 14.0f);
-  const ImVec2 card = ImGui::GetCursorScreenPos();
-  dl->AddRect(card, ImVec2(card.x + panel.contentW, card.y + 160), IM_COL32(160, 180, 230, 90), 14.0f);
-  ImGui::SetCursorScreenPos(ImVec2(card.x + 20, card.y + 20));
-  ImGui::TextColored(pal.accentVec, "HELIX FOCUS TIMER");
-  ImGui::Text("Version %s", HELIX_VERSION);
-  ImGui::Dummy(ImVec2(0, 8));
-  ImGui::PushTextWrapPos(card.x + panel.contentW - 20);
-  ImGui::TextWrapped(
-      "A native desktop chronograph for deep work. Orbital progress, session telemetry, and "
-      "chromatic fields — tuned for macOS, Windows, and Linux.");
+  const float cardPad = 28.0f;
+  const float cardH = 200.0f;
+  const ImVec2 cardMin(L.colX, y);
+  const ImVec2 cardMax(L.colX + L.colW, y + cardH);
+  dl->AddRectFilled(cardMin, cardMax, pal.surface, 16.0f);
+  dl->AddRect(cardMin, cardMax, IM_COL32(160, 180, 230, 100), 16.0f);
+
+  float ty = cardMin.y + cardPad;
+  const float tx = cardMin.x + cardPad;
+  dl->AddText(ImGui::GetFont(), 20.0f, ImVec2(tx, ty), pal.accent, "HELIX FOCUS TIMER");
+  ty += 32.0f;
+  char ver[64];
+  std::snprintf(ver, sizeof(ver), "Version %s", HELIX_VERSION);
+  dl->AddText(ImVec2(tx, ty), pal.text, ver);
+  ty += 28.0f;
+
+  const char* body =
+      "A native desktop chronograph for deep work. Orbital progress, session telemetry, and chromatic "
+      "fields - tuned for macOS, Windows, and Linux.";
+  ImGui::SetCursorScreenPos(ImVec2(tx, ty));
+  ImGui::PushTextWrapPos(cardMax.x - cardPad);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.78f, 0.84f, 0.96f, 1.0f));
+  ImGui::TextWrapped("%s", body);
+  ImGui::PopStyleColor();
   ImGui::PopTextWrapPos();
-  ImGui::SetCursorScreenPos(ImVec2(card.x, card.y + 172));
 
-  ImGui::TextColored(ImVec4(0.82f, 0.88f, 1.0f, 1), "PLATFORM");
+  y = cardMax.y + 24.0f;
+  dl->AddText(ImVec2(L.colX, y), pal.muted, "PLATFORM");
+  y += 26.0f;
 #if defined(HELIX_PLATFORM_MACOS)
-  ImGui::TextUnformatted("macOS");
+  dl->AddText(ImVec2(L.colX, y), pal.text, "macOS");
 #elif defined(HELIX_PLATFORM_WINDOWS)
-  ImGui::TextUnformatted("Windows");
+  dl->AddText(ImVec2(L.colX, y), pal.text, "Windows");
 #else
-  ImGui::TextUnformatted("Linux");
+  dl->AddText(ImVec2(L.colX, y), pal.text, "Linux");
 #endif
 
-  endPanel();
+  endShellPanel();
 }
 
 } // namespace
@@ -532,7 +529,7 @@ int runDesktopApp(AppController& app, const char* title) {
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #endif
 
-  GLFWwindow* window = glfwCreateWindow(960, 680, title, nullptr, nullptr);
+  GLFWwindow* window = glfwCreateWindow(980, 700, title, nullptr, nullptr);
   if (!window) {
     std::fprintf(stderr, "helix: failed to create window\n");
     glfwTerminate();
@@ -544,7 +541,7 @@ int runDesktopApp(AppController& app, const char* title) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
-  io.FontGlobalScale = 1.12f;
+  io.FontGlobalScale = 1.1f;
 
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init("#version 330");
@@ -577,7 +574,13 @@ int runDesktopApp(AppController& app, const char* title) {
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
                      ImGuiWindowFlags_NoBackground);
 
-    drawHeader(app, pal);
+    // Outer shell padding
+    ImGui::SetCursorScreenPos(ImVec2(kShellPad, kShellPad));
+    ImGui::BeginChild("shell", ImVec2(display.x - kShellPad * 2, display.y - kShellPad * 2), false,
+                      ImGuiWindowFlags_NoScrollbar);
+
+    const float shellW = display.x - kShellPad * 2;
+    drawHeader(app, pal, shellW);
 
     switch (app.screens().current()) {
       case ScreenId::Timer:
@@ -594,6 +597,7 @@ int runDesktopApp(AppController& app, const char* title) {
         break;
     }
 
+    ImGui::EndChild();
     ImGui::End();
     ImGui::Render();
 
