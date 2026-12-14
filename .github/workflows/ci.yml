@@ -51,7 +51,13 @@ jobs:
             libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libx11-dev
 
       - name: Configure desktop GUI
-        run: cmake -S . -B build-gui -DHELIX_BUILD_GUI=ON -DHELIX_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S . -B build-gui
+          -DHELIX_BUILD_GUI=ON
+          -DHELIX_BUILD_TESTS=OFF
+          -DCMAKE_BUILD_TYPE=Release
+          -DGLFW_BUILD_WAYLAND=OFF
+          -DGLFW_BUILD_X11=ON
 
       - name: Build desktop app
         run: cmake --build build-gui --config Release -j 4
@@ -60,8 +66,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -x build-gui/Helix.app/Contents/MacOS/helix ]]; then
-            BIN=build-gui/Helix.app/Contents/MacOS/helix
+          if [[ -x build-gui/Helix.app/Contents/MacOS/Helix ]]; then
+            BIN=build-gui/Helix.app/Contents/MacOS/Helix
           elif [[ -x build-gui/helix ]]; then
             BIN=build-gui/helix
           elif [[ -x build-gui/Release/Helix.exe ]]; then
@@ -69,7 +75,7 @@ jobs:
           elif [[ -x build-gui/Helix.exe ]]; then
             BIN=build-gui/Helix.exe
           else
-            echo "Desktop binary not found"; find build-gui -maxdepth 4 -type f | head -50; exit 1
+            echo "Desktop binary not found"; find build-gui -maxdepth 5 -type f \( -name Helix -o -name helix -o -name '*.exe' \) | head -50; exit 1
           fi
           "$BIN" --headless --api --port 7420 &
           PID=$!
