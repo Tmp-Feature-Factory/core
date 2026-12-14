@@ -13,12 +13,16 @@
 #  include <GL/gl.h>
 #endif
 
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #ifndef IM_PI
 #  define IM_PI 3.14159265358979323846f
@@ -514,12 +518,85 @@ void drawAboutScreen(const ThemePalette& pal) {
   endShellPanel();
 }
 
-} // namespace
+void renderFrame(AppController& app, GLFWwindow* window, float now) {
+  ImGuiIO& io = ImGui::GetIO();
+  const auto pal = paletteFor(app.settings().get().theme);
+  applyStyle(ImGui::GetStyle(), pal);
 
-int runDesktopApp(AppController& app, const char* title) {
+  ImGui_ImplOpenGL3_NewFrame();
+  ImGui_ImplGlfw_NewFrame();
+  ImGui::NewFrame();
+
+  const ImVec2 display = io.DisplaySize;
+  drawBackdrop(ImGui::GetBackgroundDrawList(), ImVec2(0, 0), display, pal, now);
+
+  ImGui::SetNextWindowPos(ImVec2(0, 0));
+  ImGui::SetNextWindowSize(display);
+  ImGui::Begin("Helix", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                   ImGuiWindowFlags_NoBackground);
+
+  ImGui::SetCursorScreenPos(ImVec2(kShellPad, kShellPad));
+  ImGui::BeginChild("shell", ImVec2(display.x - kShellPad * 2, display.y - kShellPad * 2), false,
+                    ImGuiWindowFlags_NoScrollbar);
+
+  const float shellW = display.x - kShellPad * 2;
+  drawHeader(app, pal, shellW);
+
+  switch (app.screens().current()) {
+    case ScreenId::Timer:
+      drawTimerScreen(app, pal, now);
+      break;
+    case ScreenId::Sessions:
+      drawSessionsScreen(app, pal);
+      break;
+    case ScreenId::Settings:
+      drawSettingsScreen(app, pal);
+      break;
+    case ScreenId::About:
+      drawAboutScreen(pal);
+      break;
+  }
+
+  ImGui::EndChild();
+  ImGui::End();
+  ImGui::Render();
+
+  int displayW = 0, displayH = 0;
+  glfwGetFramebufferSize(window, &displayW, &displayH);
+  glViewport(0, 0, displayW, displayH);
+  glClearColor(0.02f, 0.03f, 0.07f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  glfwSwapBuffers(window);
+}
+
+bool writeFramebufferPng(GLFWwindow* window, const char* path) {
+  int w = 0, h = 0;
+  glfwGetFramebufferSize(window, &w, &h);
+  if (w <= 0 || h <= 0) return false;
+
+  std::vector<unsigned char> rgba(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+
+  // OpenGL origin is bottom-left; flip vertically for PNG.
+  const int stride = w * 4;
+  std::vector<unsigned char> flipped(rgba.size());
+  for (int y = 0; y < h; ++y) {
+    std::memcpy(flipped.data() + static_cast<std::size_t>(y) * stride,
+                rgba.data() + static_cast<std::size_t>(h - 1 - y) * stride,
+                static_cast<std::size_t>(stride));
+  }
+
+  return stbi_write_png(path, w, h, 4, flipped.data(), stride) != 0;
+}
+
+bool initGlfwWindow(GLFWwindow** outWindow, const char* title, bool visible) {
   if (!glfwInit()) {
     std::fprintf(stderr, "helix: failed to init GLFW\n");
-    return 1;
+    return false;
   }
 
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -528,94 +605,108 @@ int runDesktopApp(AppController& app, const char* title) {
 #if defined(__APPLE__)
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #endif
+  glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
 
   GLFWwindow* window = glfwCreateWindow(980, 700, title, nullptr, nullptr);
   if (!window) {
     std::fprintf(stderr, "helix: failed to create window\n");
     glfwTerminate();
-    return 1;
+    return false;
   }
   glfwMakeContextCurrent(window);
-  glfwSwapInterval(1);
+  glfwSwapInterval(visible ? 1 : 0);
 
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
   io.FontGlobalScale = 1.1f;
+  io.IniFilename = nullptr;
 
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init("#version 330");
+  *outWindow = window;
+  return true;
+}
 
-  double lastTick = glfwGetTime();
-
-  while (!glfwWindowShouldClose(window)) {
-    glfwPollEvents();
-
-    const double now = glfwGetTime();
-    if (now - lastTick >= 1.0) {
-      app.tick(static_cast<int>(now - lastTick));
-      lastTick = now;
-    }
-
-    const auto pal = paletteFor(app.settings().get().theme);
-    applyStyle(ImGui::GetStyle(), pal);
-
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplGlfw_NewFrame();
-    ImGui::NewFrame();
-
-    const ImVec2 display = io.DisplaySize;
-    drawBackdrop(ImGui::GetBackgroundDrawList(), ImVec2(0, 0), display, pal, static_cast<float>(now));
-
-    ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(display);
-    ImGui::Begin("Helix", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                     ImGuiWindowFlags_NoBackground);
-
-    // Outer shell padding
-    ImGui::SetCursorScreenPos(ImVec2(kShellPad, kShellPad));
-    ImGui::BeginChild("shell", ImVec2(display.x - kShellPad * 2, display.y - kShellPad * 2), false,
-                      ImGuiWindowFlags_NoScrollbar);
-
-    const float shellW = display.x - kShellPad * 2;
-    drawHeader(app, pal, shellW);
-
-    switch (app.screens().current()) {
-      case ScreenId::Timer:
-        drawTimerScreen(app, pal, static_cast<float>(now));
-        break;
-      case ScreenId::Sessions:
-        drawSessionsScreen(app, pal);
-        break;
-      case ScreenId::Settings:
-        drawSettingsScreen(app, pal);
-        break;
-      case ScreenId::About:
-        drawAboutScreen(pal);
-        break;
-    }
-
-    ImGui::EndChild();
-    ImGui::End();
-    ImGui::Render();
-
-    int displayW = 0, displayH = 0;
-    glfwGetFramebufferSize(window, &displayW, &displayH);
-    glViewport(0, 0, displayW, displayH);
-    glClearColor(0.02f, 0.03f, 0.07f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    glfwSwapBuffers(window);
-  }
-
+void shutdownGlfwWindow(GLFWwindow* window) {
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImGui::DestroyContext();
   glfwDestroyWindow(window);
   glfwTerminate();
+}
+
+} // namespace
+
+int runDesktopApp(AppController& app, const char* title) {
+  GLFWwindow* window = nullptr;
+  if (!initGlfwWindow(&window, title, true)) return 1;
+
+  double lastTick = glfwGetTime();
+  while (!glfwWindowShouldClose(window)) {
+    glfwPollEvents();
+    const double now = glfwGetTime();
+    if (now - lastTick >= 1.0) {
+      app.tick(static_cast<int>(now - lastTick));
+      lastTick = now;
+    }
+    renderFrame(app, window, static_cast<float>(now));
+  }
+
+  shutdownGlfwWindow(window);
   return 0;
+}
+
+int dumpDesktopScreenshots(AppController& app, const char* outDir) {
+  GLFWwindow* window = nullptr;
+  if (!initGlfwWindow(&window, "Helix Focus Timer", false)) return 1;
+
+  struct Shot {
+    const char* name;
+    ScreenId screen;
+    bool running = false;
+  };
+  const Shot shots[] = {
+      {"timer.png", ScreenId::Timer, false},
+      {"timer-running.png", ScreenId::Timer, true},
+      {"sessions.png", ScreenId::Sessions, false},
+      {"settings.png", ScreenId::Settings, false},
+      {"about.png", ScreenId::About, false},
+  };
+
+  // Seed one completed session so Sessions is not empty.
+  app.screens().navigateTo(ScreenId::Timer);
+  app.performAction("start");
+  app.performAction("skip");
+
+  int failures = 0;
+  for (const Shot& shot : shots) {
+    if (shot.running) {
+      app.screens().navigateTo(ScreenId::Timer);
+      app.performAction("reset");
+      app.performAction("start");
+    } else if (shot.screen == ScreenId::Timer) {
+      app.performAction("reset");
+    }
+    app.screens().navigateTo(shot.screen);
+
+    // Warm a couple of frames so layout settles.
+    for (int i = 0; i < 3; ++i) {
+      glfwPollEvents();
+      renderFrame(app, window, 1.2f + static_cast<float>(i) * 0.05f);
+    }
+
+    std::string path = std::string(outDir) + "/" + shot.name;
+    if (!writeFramebufferPng(window, path.c_str())) {
+      std::fprintf(stderr, "helix: failed to write %s\n", path.c_str());
+      ++failures;
+    } else {
+      std::printf("helix: wrote %s\n", path.c_str());
+    }
+  }
+
+  shutdownGlfwWindow(window);
+  return failures == 0 ? 0 : 1;
 }
 
 } // namespace helix

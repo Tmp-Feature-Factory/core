@@ -19,6 +19,7 @@ struct Options {
   bool enableApi = false;
   int port = 7420;
   std::string title = "Helix Focus Timer";
+  std::string dumpScreenshotsDir;
 };
 
 void printHelp() {
@@ -30,6 +31,8 @@ void printHelp() {
       << "  --api             Enable local automation port (for desktop e2e)\n"
       << "  --port <n>        Automation port (default 7420; implies --api)\n"
       << "  --headless        No window; keep process alive for automation\n"
+      << "  --dump-screenshots <dir>\n"
+      << "                    Render product screens to PNGs and exit\n"
       << "  --title <text>    Window title\n"
       << "  --help            Show this help\n";
 }
@@ -53,6 +56,10 @@ Options parseArgs(int argc, char** argv) {
     if (arg == "--port" && i + 1 < argc) {
       opts.port = std::atoi(argv[++i]);
       opts.enableApi = true;
+      continue;
+    }
+    if (arg == "--dump-screenshots" && i + 1 < argc) {
+      opts.dumpScreenshotsDir = argv[++i];
       continue;
     }
     if (arg == "--title" && i + 1 < argc) {
@@ -95,8 +102,15 @@ int main(int argc, char** argv) {
   }
 
 #if defined(HELIX_HAS_GUI)
+  if (!opts.dumpScreenshotsDir.empty()) {
+    return helix::dumpDesktopScreenshots(app, opts.dumpScreenshotsDir.c_str());
+  }
   return helix::runDesktopApp(app, opts.title.c_str());
 #else
+  if (!opts.dumpScreenshotsDir.empty()) {
+    std::cerr << "helix: --dump-screenshots requires a GUI build (-DHELIX_BUILD_GUI=ON)\n";
+    return 1;
+  }
   std::cerr << "helix: this build has no desktop GUI; rebuild with -DHELIX_BUILD_GUI=ON\n";
   return 1;
 #endif
