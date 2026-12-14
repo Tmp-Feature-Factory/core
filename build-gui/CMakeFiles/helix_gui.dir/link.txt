@@ -1,2 +1,0 @@
-/usr/bin/ar qc libhelix_gui.a CMakeFiles/helix_gui.dir/src/gui/desktop_app.cpp.o "CMakeFiles/helix_gui.dir/_deps/imgui-src/imgui.cpp.o" "CMakeFiles/helix_gui.dir/_deps/imgui-src/imgui_draw.cpp.o" "CMakeFiles/helix_gui.dir/_deps/imgui-src/imgui_tables.cpp.o" "CMakeFiles/helix_gui.dir/_deps/imgui-src/imgui_widgets.cpp.o" "CMakeFiles/helix_gui.dir/_deps/imgui-src/backends/imgui_impl_glfw.cpp.o" "CMakeFiles/helix_gui.dir/_deps/imgui-src/backends/imgui_impl_opengl3.cpp.o"
-/usr/bin/ranlib libhelix_gui.a

@@ -1,5 +1,7 @@
 build/
+build-*/
 cmake-build-*/
+_deps/
 .cache/
 compile_commands.json
 .DS_Store
@@ -8,3 +10,4 @@ compile_commands.json
 out/
 dist/
 CMakeUserPresets.json
+*.app/
