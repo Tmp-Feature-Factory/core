@@ -22,6 +22,23 @@ TEST_CASE("AppController records session when focus completes", "[app]") {
   REQUIRE(app.sessions().all().front().completed);
 }
 
+TEST_CASE("AppController resume continues from the frozen remaining time", "[app]") {
+  helix::AppController app;
+  REQUIRE(app.performAction("start"));
+  const int total = app.timer().snapshot().totalSeconds;
+  app.tick(10);
+  REQUIRE(app.performAction("pause"));
+  app.tick(5);
+  REQUIRE(app.timer().snapshot().remainingSeconds == total - 10);
+
+  REQUIRE(app.performAction("resume"));
+  REQUIRE(app.timer().snapshot().phase == helix::TimerPhase::Focus);
+  REQUIRE(app.timer().snapshot().running);
+  REQUIRE(app.timer().snapshot().remainingSeconds == total - 10);
+  app.tick(1);
+  REQUIRE(app.timer().snapshot().remainingSeconds == total - 11);
+}
+
 TEST_CASE("AppController jsonState includes screen and timer", "[app]") {
   helix::AppController app;
   const auto json = app.jsonState();

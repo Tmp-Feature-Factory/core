@@ -6,7 +6,7 @@ It opens a real application window (ImGui + GLFW) with four screens:
 
 | Screen | What you do there |
 |--------|-------------------|
-| **Timer** | Start, pause, resume, skip, or reset focus / break blocks |
+| **Timer** | Start, pause, resume, skip, or reset focus / break blocks. Press **Space** to pause or resume |
 | **Sessions** | Review completed focus history |
 | **Settings** | Durations, theme (ember / frost / moss), sound |
 | **About** | Version and platform |

@@ -346,19 +346,21 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
   const float actionsW = snap.phase == TimerPhase::Idle   ? 270.0f
                          : snap.running                   ? 330.0f
                                                           : 220.0f;
+  // Space toggles pause / resume; key repeat is off so holding it fires once.
+  const bool spacePressed = ImGui::IsKeyPressed(ImGuiKey_Space, false);
   ImGui::SetCursorScreenPos(ImVec2(L.contentMax.x - actionsW - 16, chipY));
   if (snap.phase == TimerPhase::Idle) {
     if (pillButton("Start focus", pal, ImVec2(140, 36), true)) app.performAction("start");
     ImGui::SameLine(0, 10);
     if (pillButton("Start break", pal, ImVec2(120, 36), false)) app.performAction("start_break");
   } else if (snap.running) {
-    if (pillButton("Pause", pal, ImVec2(110, 36), true)) app.performAction("pause");
+    if (pillButton("Pause", pal, ImVec2(110, 36), true) || spacePressed) app.performAction("pause");
     ImGui::SameLine(0, 10);
     if (pillButton("Skip", pal, ImVec2(100, 36), false)) app.performAction("skip");
     ImGui::SameLine(0, 10);
     if (pillButton("Reset", pal, ImVec2(100, 36), false)) app.performAction("reset");
   } else {
-    if (pillButton("Resume", pal, ImVec2(110, 36), true)) app.performAction("resume");
+    if (pillButton("Resume", pal, ImVec2(110, 36), true) || spacePressed) app.performAction("resume");
     ImGui::SameLine(0, 10);
     if (pillButton("Reset", pal, ImVec2(100, 36), false)) app.performAction("reset");
   }
