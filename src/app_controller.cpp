@@ -1,11 +1,54 @@
 #include "helix/app_controller.hpp"
 
+#include <cstdio>
+#include <iostream>
 #include <sstream>
 
 namespace helix {
 
-AppController::AppController() {
+namespace {
+
+std::string jsonEscape(const std::string& text) {
+  std::string out;
+  for (const char c : text) {
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (static_cast<unsigned char>(c) < 0x20) {
+      char code[7];
+      std::snprintf(code, sizeof(code), "\\u%04x", static_cast<unsigned>(c));
+      out += code;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+AppController::AppController() : AppController(std::filesystem::path()) {}
+
+AppController::AppController(const std::filesystem::path& dataDir) {
+  if (!dataDir.empty()) {
+    const auto settingsFile = dataDir / "settings.txt";
+    const auto sessionsFile = dataDir / "sessions.tsv";
+    if (settings_.load(settingsFile)) settingsFile_ = settingsFile;
+    if (sessions_.load(sessionsFile)) sessionsFile_ = sessionsFile;
+  }
   syncTimerSettings();
+}
+
+void AppController::saveSettings() const {
+  if (!settingsFile_.empty() && !settings_.save(settingsFile_)) {
+    std::cerr << "helix: warning: failed to save " << settingsFile_.u8string() << "\n";
+  }
+}
+
+void AppController::saveSessions() const {
+  if (!sessionsFile_.empty() && !sessions_.save(sessionsFile_)) {
+    std::cerr << "helix: warning: failed to save " << sessionsFile_.u8string() << "\n";
+  }
 }
 
 void AppController::syncTimerSettings() {
@@ -13,10 +56,12 @@ void AppController::syncTimerSettings() {
 }
 
 bool AppController::performAction(const std::string& action) {
+  const auto guard = lock();
   return performAction(screens_.current(), action);
 }
 
 bool AppController::performAction(ScreenId screen, const std::string& action) {
+  const auto guard = lock();
   lastAction_ = action;
 
   if (action.rfind("goto_", 0) == 0) {
@@ -27,7 +72,10 @@ bool AppController::performAction(ScreenId screen, const std::string& action) {
     case ScreenId::Timer:
       return onTimerAction(action);
     case ScreenId::Settings:
-      return onSettingsAction(action);
+      if (!onSettingsAction(action)) return false;
+      syncTimerSettings();
+      saveSettings();
+      return true;
     case ScreenId::Sessions:
       return onSessionsAction(action);
     case ScreenId::About:
@@ -37,16 +85,20 @@ bool AppController::performAction(ScreenId screen, const std::string& action) {
 }
 
 void AppController::tick(int seconds) {
+  const auto guard = lock();
   const auto before = timer_.snapshot();
   const bool completed = timer_.tick(seconds);
   if (completed && before.phase == TimerPhase::Focus) {
-    sessions_.add(before.totalSeconds, true, "Focus complete");
+    sessions_.add(before.totalSeconds, true, "Focus complete", focusStartedAt_);
+    focusStartedAt_.clear();
+    saveSessions();
   }
 }
 
 bool AppController::onTimerAction(const std::string& action) {
   if (action == "start") {
     timer_.startFocus();
+    focusStartedAt_ = SessionStore::nowIso8601();
     return true;
   }
   if (action == "pause") {
@@ -59,15 +111,18 @@ bool AppController::onTimerAction(const std::string& action) {
   }
   if (action == "reset") {
     timer_.reset();
+    focusStartedAt_.clear();
     return true;
   }
   if (action == "skip") {
     const auto before = timer_.snapshot();
+    const bool wasFocus = timer_.inFocusBlock();
     timer_.skip();
-    if (before.phase == TimerPhase::Focus ||
-        (before.phase == TimerPhase::Paused && before.totalSeconds == settings_.get().focusMinutes * 60)) {
-      sessions_.add(before.totalSeconds - before.remainingSeconds, true, "Focus skipped");
+    if (wasFocus) {
+      sessions_.add(before.totalSeconds - before.remainingSeconds, false, "Focus skipped", focusStartedAt_);
+      saveSessions();
     }
+    focusStartedAt_.clear();
     return true;
   }
   if (action == "start_break") {
@@ -76,6 +131,7 @@ bool AppController::onTimerAction(const std::string& action) {
         timer_.completedFocusCount() > 0 &&
         (timer_.completedFocusCount() % s.sessionsUntilLongBreak) == 0;
     timer_.startBreak(longBreak);
+    focusStartedAt_.clear();
     return true;
   }
   return false;
@@ -85,37 +141,30 @@ bool AppController::onSettingsAction(const std::string& action) {
   const auto s = settings_.get();
   if (action == "theme_ember") {
     if (!settings_.setTheme("ember")) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "theme_frost") {
     if (!settings_.setTheme("frost")) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "theme_moss") {
     if (!settings_.setTheme("moss")) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "focus_plus") {
     if (!settings_.setFocusMinutes(s.focusMinutes + 1)) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "focus_minus") {
     if (!settings_.setFocusMinutes(s.focusMinutes - 1)) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "break_plus") {
     if (!settings_.setBreakMinutes(s.breakMinutes + 1)) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "break_minus") {
     if (!settings_.setBreakMinutes(s.breakMinutes - 1)) return false;
-    syncTimerSettings();
     return true;
   }
   if (action == "toggle_sound") {
@@ -128,12 +177,14 @@ bool AppController::onSettingsAction(const std::string& action) {
 bool AppController::onSessionsAction(const std::string& action) {
   if (action == "clear") {
     sessions_.clear();
+    saveSessions();
     return true;
   }
   return false;
 }
 
 std::string AppController::jsonState() const {
+  const auto guard = lock();
   const auto snap = timer_.snapshot();
   const auto screen = screens_.info(screens_.current());
   const auto settings = settings_.get();
@@ -177,11 +228,11 @@ std::string AppController::jsonState() const {
         << "\"startedAt\":\"" << items[i].startedAt << "\","
         << "\"focusSeconds\":" << items[i].focusSeconds << ","
         << "\"completed\":" << (items[i].completed ? "true" : "false") << ","
-        << "\"label\":\"" << items[i].label << "\""
+        << "\"label\":\"" << jsonEscape(items[i].label) << "\""
         << "}";
   }
   out << "]},"
-      << "\"lastAction\":\"" << lastAction_ << "\""
+      << "\"lastAction\":\"" << jsonEscape(lastAction_) << "\""
       << "}";
   return out.str();
 }

@@ -2,6 +2,7 @@
 
 #include "helix/types.hpp"
 
+#include <filesystem>
 #include <string>
 
 namespace helix {
@@ -16,6 +17,10 @@ public:
   bool setLongBreakMinutes(int minutes);
   bool setSessionsUntilLongBreak(int count);
   void setSoundEnabled(bool enabled);
+
+  /** Load saved settings. Returns false when the file must not be written during this run. */
+  bool load(const std::filesystem::path& file);
+  bool save(const std::filesystem::path& file) const;
 
   static bool isValidTheme(const std::string& theme);
 

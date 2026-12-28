@@ -5,6 +5,8 @@
 #include "helix/settings.hpp"
 #include "helix/timer_engine.hpp"
 
+#include <filesystem>
+#include <mutex>
 #include <string>
 
 namespace helix {
@@ -12,7 +14,16 @@ namespace helix {
 /** Owns app state shared by GUI and headless HTTP API. */
 class AppController {
 public:
+  /** Keeps everything in memory. */
   AppController();
+  /** Loads saved data from the folder and saves every change to it. An empty folder means memory only. */
+  explicit AppController(const std::filesystem::path& dataDir);
+
+  /**
+   * The window and the automation port run on different threads. Actions, ticks and jsonState lock
+   * themselves; hold this lock when using the accessors below while both are running.
+   */
+  std::unique_lock<std::recursive_mutex> lock() const { return std::unique_lock<std::recursive_mutex>(mutex_); }
 
   ScreenNavigator& screens() { return screens_; }
   const ScreenNavigator& screens() const { return screens_; }
@@ -34,6 +45,8 @@ public:
 
 private:
   void syncTimerSettings();
+  void saveSettings() const;
+  void saveSessions() const;
   bool onTimerAction(const std::string& action);
   bool onSettingsAction(const std::string& action);
   bool onSessionsAction(const std::string& action);
@@ -43,6 +56,10 @@ private:
   TimerEngine timer_;
   SessionStore sessions_;
   std::string lastAction_;
+  std::string focusStartedAt_; // start of the current focus block
+  std::filesystem::path settingsFile_; // empty = not saved
+  std::filesystem::path sessionsFile_; // empty = not saved
+  mutable std::recursive_mutex mutex_;
 };
 
 } // namespace helix

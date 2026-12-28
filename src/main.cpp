@@ -1,12 +1,21 @@
 #include "helix/app_controller.hpp"
+#include "helix/data_files.hpp"
 #include "helix/http_api.hpp"
 
 #if defined(HELIX_HAS_GUI)
 #  include "helix/desktop_app.hpp"
 #endif
 
+#if defined(_WIN32)
+#  define WIN32_LEAN_AND_MEAN
+#  define NOMINMAX
+#  include <windows.h>
+#  include <shellapi.h>
+#endif
+
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -20,7 +29,21 @@ struct Options {
   int port = 7420;
   std::string title = "Helix Focus Timer";
   std::string dumpScreenshotsDir;
+  std::filesystem::path dataDir;
 };
+
+/** Argument as a path. On Windows, argv loses characters outside the system code page. */
+std::filesystem::path pathArg(int index, char** argv) {
+#if defined(_WIN32)
+  int count = 0;
+  if (wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count)) {
+    const std::filesystem::path path = index < count ? std::filesystem::path(wide[index]) : std::filesystem::path();
+    LocalFree(wide);
+    return path;
+  }
+#endif
+  return std::filesystem::path(argv[index]);
+}
 
 void printHelp() {
   std::cout
@@ -31,6 +54,8 @@ void printHelp() {
       << "  --api             Enable local automation port (for desktop e2e)\n"
       << "  --port <n>        Automation port (default 7420; implies --api)\n"
       << "  --headless        No window; keep process alive for automation\n"
+      << "  --data-dir <dir>  Where to save history and settings\n"
+      << "                    (default: your user data folder; --headless saves nothing by default)\n"
       << "  --dump-screenshots <dir>\n"
       << "                    Render product screens to PNGs and exit\n"
       << "  --title <text>    Window title\n"
@@ -62,6 +87,14 @@ Options parseArgs(int argc, char** argv) {
       opts.dumpScreenshotsDir = argv[++i];
       continue;
     }
+    if (arg == "--data-dir" && i + 1 < argc) {
+      opts.dataDir = pathArg(++i, argv);
+      if (opts.dataDir.empty()) {
+        std::cerr << "helix: --data-dir needs a folder\n";
+        std::exit(2);
+      }
+      continue;
+    }
     if (arg == "--title" && i + 1 < argc) {
       opts.title = argv[++i];
       continue;
@@ -77,7 +110,12 @@ Options parseArgs(int argc, char** argv) {
 
 int main(int argc, char** argv) {
   const Options opts = parseArgs(argc, argv);
-  helix::AppController app;
+  const bool dumpScreenshots = !opts.dumpScreenshotsDir.empty();
+  const auto dataDir = helix::resolveDataDir(opts.dataDir, opts.headless, dumpScreenshots);
+  if (dataDir.empty() && !opts.headless && !dumpScreenshots) {
+    std::cerr << "helix: warning: no user data folder found; history and settings won't be saved\n";
+  }
+  helix::AppController app(dataDir);
 
   std::unique_ptr<helix::HttpApiServer> api;
   if (opts.enableApi) {

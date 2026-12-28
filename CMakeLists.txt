@@ -13,6 +13,7 @@ add_library(helix_core
   src/screen_navigator.cpp
   src/settings.cpp
   src/session_store.cpp
+  src/data_files.cpp
   src/app_controller.cpp
   src/http_api.cpp
 )
@@ -107,6 +108,7 @@ if(HELIX_BUILD_TESTS)
     tests/test_settings.cpp
     tests/test_session_store.cpp
     tests/test_app_controller.cpp
+    tests/test_saved_data.cpp
   )
   target_link_libraries(helix_tests PRIVATE helix_core Catch2::Catch2WithMain)
   include(CTest)

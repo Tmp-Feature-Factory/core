@@ -519,6 +519,8 @@ void drawAboutScreen(const ThemePalette& pal) {
 }
 
 void renderFrame(AppController& app, GLFWwindow* window, float now) {
+  // The automation port may change the app from another thread while it is drawn.
+  auto guard = app.lock();
   ImGuiIO& io = ImGui::GetIO();
   const auto pal = paletteFor(app.settings().get().theme);
   applyStyle(ImGui::GetStyle(), pal);
@@ -562,6 +564,7 @@ void renderFrame(AppController& app, GLFWwindow* window, float now) {
   ImGui::EndChild();
   ImGui::End();
   ImGui::Render();
+  guard.unlock();
 
   int displayW = 0, displayH = 0;
   glfwGetFramebufferSize(window, &displayW, &displayH);
@@ -677,7 +680,7 @@ int dumpDesktopScreenshots(AppController& app, const char* outDir) {
   // Seed one completed session so Sessions is not empty.
   app.screens().navigateTo(ScreenId::Timer);
   app.performAction("start");
-  app.performAction("skip");
+  app.tick(app.settings().get().focusMinutes * 60);
 
   int failures = 0;
   for (const Shot& shot : shots) {

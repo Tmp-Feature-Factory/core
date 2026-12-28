@@ -30,18 +30,14 @@ void TimerEngine::startBreak(bool longBreak) {
 void TimerEngine::pause() {
   if (running_ && (phase_ == TimerPhase::Focus || phase_ == TimerPhase::Break)) {
     running_ = false;
+    pausedPhase_ = phase_;
     phase_ = TimerPhase::Paused;
   }
 }
 
 void TimerEngine::resume() {
   if (phase_ == TimerPhase::Paused && remainingSeconds_ > 0) {
-    // Infer prior phase from completed count / remaining — treat as focus if total matches focus.
-    if (totalSeconds_ == settings_.focusMinutes * 60) {
-      phase_ = TimerPhase::Focus;
-    } else {
-      phase_ = TimerPhase::Break;
-    }
+    phase_ = pausedPhase_;
     running_ = true;
   }
 }
@@ -56,12 +52,14 @@ void TimerEngine::reset() {
 void TimerEngine::skip() {
   remainingSeconds_ = 0;
   running_ = false;
-  if (phase_ == TimerPhase::Focus || (phase_ == TimerPhase::Paused && totalSeconds_ == settings_.focusMinutes * 60)) {
+  if (inFocusBlock()) {
     ++completedFocusCount_;
-    phase_ = TimerPhase::Idle;
-  } else {
-    phase_ = TimerPhase::Idle;
   }
+  phase_ = TimerPhase::Idle;
+}
+
+bool TimerEngine::inFocusBlock() const {
+  return phase_ == TimerPhase::Focus || (phase_ == TimerPhase::Paused && pausedPhase_ == TimerPhase::Focus);
 }
 
 bool TimerEngine::tick(int seconds) {

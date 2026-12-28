@@ -103,7 +103,7 @@ bool HttpApiServer::start() {
 
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
-  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   addr.sin_port = htons(static_cast<uint16_t>(port_));
 
   if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
@@ -184,6 +184,7 @@ void HttpApiServer::serveLoop(int serverFd) {
 }
 
 std::string HttpApiServer::handleRequest(const std::string& method, const std::string& path, const std::string& body) {
+  const auto guard = app_.lock();
   if (method == "OPTIONS") {
     return httpResponse(200, "{}");
   }
