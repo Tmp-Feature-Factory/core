@@ -400,20 +400,24 @@ void drawSessionsScreen(AppController& app, const ThemePalette& pal) {
     dl->AddText(ImVec2(mid.x - bsz.x * 0.5f, mid.y + 66), pal.muted, body);
   } else {
     ImGui::SetCursorScreenPos(ImVec2(L.colX, y));
+    ImGui::BeginChild("session_rows", ImVec2(L.colW, L.contentMax.y - y), false);
+    dl = ImGui::GetWindowDrawList();
+    const float rowW = ImGui::GetContentRegionAvail().x; // narrower when the scrollbar shows
     for (const auto& s : app.sessions().all()) {
       const ImVec2 row = ImGui::GetCursorScreenPos();
       const float h = 56.0f;
-      dl->AddRectFilled(row, ImVec2(row.x + L.colW, row.y + h), pal.surface, 12.0f);
-      dl->AddRect(row, ImVec2(row.x + L.colW, row.y + h), IM_COL32(160, 180, 230, 80), 12.0f);
+      dl->AddRectFilled(row, ImVec2(row.x + rowW, row.y + h), pal.surface, 12.0f);
+      dl->AddRect(row, ImVec2(row.x + rowW, row.y + h), IM_COL32(160, 180, 230, 80), 12.0f);
       dl->AddCircleFilled(ImVec2(row.x + 24, row.y + h * 0.5f), 5.0f, s.completed ? pal.ok : pal.danger, 12);
       char line[192];
       std::snprintf(line, sizeof(line), "%s    %s", s.id.c_str(), s.label.c_str());
       dl->AddText(ImVec2(row.x + 44, row.y + 18), pal.text, line);
       const std::string dur = formatTime(s.focusSeconds);
       const ImVec2 dsz = ImGui::CalcTextSize(dur.c_str());
-      dl->AddText(ImVec2(row.x + L.colW - dsz.x - 20, row.y + (h - dsz.y) * 0.5f), pal.muted, dur.c_str());
-      ImGui::Dummy(ImVec2(L.colW, h + 10));
+      dl->AddText(ImVec2(row.x + rowW - dsz.x - 20, row.y + (h - dsz.y) * 0.5f), pal.muted, dur.c_str());
+      ImGui::Dummy(ImVec2(rowW, h + 10));
     }
+    ImGui::EndChild();
   }
 
   endShellPanel();

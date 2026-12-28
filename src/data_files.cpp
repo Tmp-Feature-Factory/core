@@ -3,9 +3,13 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
-#include <iterator>
 #include <limits>
 #include <system_error>
+
+#if defined(_WIN32)
+#  include <chrono>
+#  include <thread>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -29,8 +33,27 @@ ReadResult readAll(const fs::path& file, std::string& out) {
   if (ec || !fs::is_regular_file(status)) return ReadResult::Unreadable;
   std::ifstream in(file, std::ios::binary);
   if (!in) return ReadResult::Unreadable;
-  out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-  return in.bad() ? ReadResult::Unreadable : ReadResult::Ok;
+  // Check the size as well as the stream: some standard libraries report a failed read as end of file.
+  const auto size = fs::file_size(file, ec);
+  if (ec) return ReadResult::Unreadable;
+  out.resize(static_cast<std::size_t>(size));
+  in.read(out.data(), static_cast<std::streamsize>(size));
+  const bool complete = in && in.peek() == std::ifstream::traits_type::eof() && !in.bad();
+  if (!complete) out.clear();
+  return complete ? ReadResult::Ok : ReadResult::Unreadable;
+}
+
+bool replaceFile(const fs::path& from, const fs::path& to) {
+  std::error_code ec;
+  fs::rename(from, to, ec);
+#if defined(_WIN32)
+  // Antivirus and indexers can hold a file open for a moment.
+  for (int i = 0; ec && i < 5; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    fs::rename(from, to, ec);
+  }
+#endif
+  return !ec;
 }
 
 /** Copy the content to the first free backup name; an identical backup is reused. */
@@ -121,16 +144,17 @@ bool finishLoading(const fs::path& file, const DataFile& data) {
 bool writeDataFile(const fs::path& file, const std::string& content) {
   std::error_code ec;
   fs::create_directories(file.parent_path(), ec);
-  fs::path temp = file;
+  // Write through a link instead of replacing it; fail if its target is missing.
+  const bool isLink = fs::is_symlink(fs::symlink_status(file, ec));
+  const fs::path target = isLink ? fs::canonical(file, ec) : file;
+  if (isLink && ec) return false;
+  fs::path temp = target;
   temp += ".tmp";
   std::ofstream out(temp, std::ios::binary | std::ios::trunc);
   if (!out) return false;
   out.write(content.data(), static_cast<std::streamsize>(content.size()));
   out.close();
-  if (out) {
-    fs::rename(temp, file, ec);
-    if (!ec) return true;
-  }
+  if (out && replaceFile(temp, target)) return true;
   fs::remove(temp, ec);
   return false;
 }

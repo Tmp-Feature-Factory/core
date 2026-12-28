@@ -8,8 +8,10 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <random>
+#include <sstream>
 #include <string>
 #include <thread>
 
@@ -43,6 +45,14 @@ std::string read(const fs::path& file) {
 void write(const fs::path& file, const std::string& content) {
   std::ofstream(file, std::ios::binary) << content;
 }
+
+/** Collects warnings while in scope. */
+struct Warnings {
+  std::ostringstream text;
+  std::streambuf* previous = std::cerr.rdbuf(text.rdbuf());
+  ~Warnings() { std::cerr.rdbuf(previous); }
+  bool mention(const std::string& what) const { return text.str().find(what) != std::string::npos; }
+};
 
 void completeFocus(AppController& app) {
   app.performAction(ScreenId::Timer, "start");
@@ -298,8 +308,10 @@ TEST_CASE("A failed save keeps the old file and the app running", "[saved][4.AC3
   app.performAction(ScreenId::Settings, "focus_plus");
   const auto before = read(dir.settings());
   fs::create_directories(dir.path / "settings.txt.tmp" / "blocker");
+  Warnings warnings;
   REQUIRE(app.performAction(ScreenId::Settings, "focus_plus"));
   REQUIRE(app.settings().get().focusMinutes == 27);
+  REQUIRE(warnings.mention("settings.txt"));
   REQUIRE(read(dir.settings()) == before);
   fs::remove_all(dir.path / "settings.txt.tmp");
   REQUIRE(app.performAction(ScreenId::Settings, "theme_moss"));
@@ -309,11 +321,34 @@ TEST_CASE("A failed save keeps the old file and the app running", "[saved][4.AC3
 TEST_CASE("A data folder that can't be created does not stop the app", "[saved][4.AC3]") {
   TempDir dir;
   write(dir.path / "file", "x");
+  Warnings warnings;
   AppController app(dir.path / "file" / "data");
   REQUIRE(app.performAction(ScreenId::Settings, "focus_plus"));
   completeFocus(app);
   REQUIRE(app.sessions().size() == 1);
+  REQUIRE(warnings.mention("settings.txt"));
+  REQUIRE(warnings.mention("sessions.tsv"));
 }
+
+#if !defined(_WIN32) // creating links needs extra rights on Windows
+TEST_CASE("Linked files are written through, not replaced", "[saved][2.AC1]") {
+  TempDir dir;
+  TempDir elsewhere;
+  fs::create_symlink(elsewhere.settings(), dir.settings());
+
+  Warnings warnings;
+  AppController missingTarget(dir.path);
+  missingTarget.performAction(ScreenId::Settings, "focus_plus");
+  REQUIRE(warnings.mention("settings.txt"));
+  REQUIRE(fs::is_symlink(dir.settings()));
+
+  write(elsewhere.settings(), "version=1\nfocusMinutes=30\nbreakMinutes=5\nsoundEnabled=true\ntheme=ember\n");
+  AppController app(dir.path);
+  app.performAction(ScreenId::Settings, "focus_plus");
+  REQUIRE(fs::is_symlink(dir.settings()));
+  REQUIRE(read(elsewhere.settings()).find("focusMinutes=31") != std::string::npos);
+}
+#endif
 
 TEST_CASE("The data folder depends on how Helix runs", "[saved][4.AC4][4.AC5]") {
   TempDir home;
@@ -334,6 +369,12 @@ TEST_CASE("The data folder depends on how Helix runs", "[saved][4.AC4][4.AC5]") 
   REQUIRE(helix::resolveDataDir(home.path, false, true).empty());
   REQUIRE(helix::resolveDataDir("data", true, false) == fs::current_path() / "data");
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+  setEnv("XDG_DATA_HOME", (home.path / "xdg").string());
+  REQUIRE(helix::defaultDataDir() == home.path / "xdg" / "helix");
+  setEnv("XDG_DATA_HOME", "relative");
+#endif
+
   for (const std::string value : {"", "relative"}) {
     setEnv("HOME", value);
     setEnv("APPDATA", value);
@@ -351,6 +392,7 @@ TEST_CASE("Folders with accents work", "[saved][4.AC4]") {
 
 TEST_CASE("Files that can't be replaced safely are never written", "[saved][4.AC6]") {
   TempDir dir;
+  Warnings warnings;
   const auto useApp = [&] {
     AppController app(dir.path);
     REQUIRE(app.performAction(ScreenId::Settings, "focus_plus"));
@@ -385,6 +427,15 @@ TEST_CASE("Files that can't be replaced safely are never written", "[saved][4.AC
     useApp();
     REQUIRE(read(dir.sessions()) == original);
   }
+#if defined(__linux__)
+  SECTION("opens but fails while being read") {
+    fs::create_symlink("/proc/self/mem", dir.sessions());
+    useApp();
+    REQUIRE(fs::is_symlink(dir.sessions()));
+  }
+#endif
+  REQUIRE(warnings.mention("sessions.tsv"));
+  REQUIRE(warnings.mention("won't be saved during this run"));
 }
 
 TEST_CASE("State can be read while another thread changes it", "[saved][threads]") {
