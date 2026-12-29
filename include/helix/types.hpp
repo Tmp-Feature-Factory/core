@@ -39,6 +39,7 @@ struct SessionRecord {
 
 struct TimerSnapshot {
   TimerPhase phase = TimerPhase::Idle;
+  TimerPhase block = TimerPhase::Idle; // Focus or Break, kept while paused
   int remainingSeconds = 0;
   int totalSeconds = 0;
   int completedFocusCount = 0;

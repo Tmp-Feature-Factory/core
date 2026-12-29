@@ -64,8 +64,7 @@ bool AppController::onTimerAction(const std::string& action) {
   if (action == "skip") {
     const auto before = timer_.snapshot();
     timer_.skip();
-    if (before.phase == TimerPhase::Focus ||
-        (before.phase == TimerPhase::Paused && before.totalSeconds == settings_.get().focusMinutes * 60)) {
+    if (before.block == TimerPhase::Focus) {
       sessions_.add(before.totalSeconds - before.remainingSeconds, true, "Focus skipped");
     }
     return true;
