@@ -271,6 +271,31 @@ TEST_CASE("TC-25 starting a block or resetting clears the message", "[next-step]
   }
 }
 
+TEST_CASE("Skip in standby keeps the message and adds no alert", "[alerts][next-step]") {
+  for (const char* start : {"start", "start_break"}) {
+    CAPTURE(start);
+    AppController app;
+    useShortBlocks(app);
+    complete(app, start);
+    app.takeAlerts();
+    const auto completed = app.lastCompletedBlock();
+    const auto message = app.nextStep()->message;
+    const auto focusCount = app.timer().snapshot().completedFocusCount;
+    const auto sessionCount = app.sessions().size();
+
+    REQUIRE(app.performAction(ScreenId::Timer, "skip"));
+    app.tick(kPastEnd);
+
+    CHECK(app.takeAlerts().empty());
+    CHECK(app.lastCompletedBlock() == completed);
+    REQUIRE(app.nextStep());
+    CHECK(app.nextStep()->message == message);
+    CHECK(app.timer().snapshot().phase == TimerPhase::Idle);
+    CHECK(app.timer().snapshot().completedFocusCount == focusCount);
+    CHECK(app.sessions().size() == sessionCount);
+  }
+}
+
 TEST_CASE("TC-26 the message follows length changes", "[next-step]") {
   AppController app;
   useShortBlocks(app);
