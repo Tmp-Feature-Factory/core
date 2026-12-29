@@ -8,6 +8,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(HELIX_BUILD_TESTS "Build unit tests" ON)
 option(HELIX_BUILD_GUI "Build native desktop GUI (ImGui)" ON)
 
+find_package(Threads REQUIRED)
+
 add_library(helix_core
   src/timer_engine.cpp
   src/screen_navigator.cpp
@@ -17,6 +19,7 @@ add_library(helix_core
   src/http_api.cpp
 )
 target_include_directories(helix_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(helix_core PUBLIC Threads::Threads)
 target_compile_definitions(helix_core PUBLIC HELIX_VERSION="${PROJECT_VERSION}")
 
 add_executable(helix src/main.cpp)
@@ -46,7 +49,17 @@ if(HELIX_BUILD_GUI)
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
     GIT_TAG v1.91.5
   )
-  FetchContent_MakeAvailable(glfw imgui)
+  # Only switches that keep struct layouts identical for our code: miniaudio's
+  # other NO_* options are private to its target.
+  set(MINIAUDIO_INSTALL OFF CACHE BOOL "" FORCE)
+  set(MINIAUDIO_NO_EXTRA_NODES ON CACHE BOOL "" FORCE)
+  set(MINIAUDIO_NO_LIBVORBIS ON CACHE BOOL "" FORCE)
+  set(MINIAUDIO_NO_LIBOPUS ON CACHE BOOL "" FORCE)
+  FetchContent_Declare(miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG 0.11.26
+  )
+  FetchContent_MakeAvailable(glfw imgui miniaudio)
 
   add_library(helix_gui
     src/gui/desktop_app.cpp
@@ -63,7 +76,11 @@ if(HELIX_BUILD_GUI)
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
   )
-  target_link_libraries(helix_gui PUBLIC helix_core glfw)
+  target_link_libraries(helix_gui PUBLIC helix_core glfw PRIVATE miniaudio)
+  if(UNIX AND NOT APPLE)
+    # miniaudio loads its backends at runtime and does not link these itself.
+    target_link_libraries(helix_gui PRIVATE ${CMAKE_DL_LIBS} Threads::Threads m)
+  endif()
   find_package(OpenGL REQUIRED)
   target_link_libraries(helix_gui PUBLIC OpenGL::GL)
   if(APPLE)
