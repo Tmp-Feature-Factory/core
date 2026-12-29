@@ -97,6 +97,7 @@ int main(int argc, char** argv) {
     std::cout << "helix: headless desktop process (screens driven via automation API)\n";
     while (true) {
       app.tick(1);
+      app.takeAlerts(); // nobody to alert; keep the queue from growing
       std::this_thread::sleep_for(std::chrono::seconds(1));
     }
   }

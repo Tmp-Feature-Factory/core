@@ -17,6 +17,7 @@ add_library(helix_core
   src/session_store.cpp
   src/app_controller.cpp
   src/http_api.cpp
+  src/tones.cpp
 )
 target_include_directories(helix_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(helix_core PUBLIC Threads::Threads)
@@ -124,6 +125,8 @@ if(HELIX_BUILD_TESTS)
     tests/test_settings.cpp
     tests/test_session_store.cpp
     tests/test_app_controller.cpp
+    tests/test_alerts.cpp
+    tests/test_tones.cpp
   )
   target_link_libraries(helix_tests PRIVATE helix_core Catch2::Catch2WithMain)
   include(CTest)

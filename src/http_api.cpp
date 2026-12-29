@@ -218,6 +218,7 @@ std::string HttpApiServer::handleRequest(const std::string& method, const std::s
     if (screen.empty()) {
       return httpResponse(400, "{\"ok\":false,\"error\":\"missing screen\"}");
     }
+    const auto guard = app_.lock();
     app_.screens().navigateTo(screen);
     return httpResponse(200, app_.jsonState());
   }
@@ -227,6 +228,7 @@ std::string HttpApiServer::handleRequest(const std::string& method, const std::s
     if (action.empty()) {
       return httpResponse(400, "{\"ok\":false,\"error\":\"missing action\"}");
     }
+    const auto guard = app_.lock(); // reply with the state this action produced
     const bool ok = app_.performAction(action);
     if (!ok) {
       return httpResponse(400, "{\"ok\":false,\"error\":\"unknown or failed action\",\"action\":\"" + action + "\"}");
@@ -236,6 +238,7 @@ std::string HttpApiServer::handleRequest(const std::string& method, const std::s
 
   if (method == "POST" && path == "/api/tick") {
     const int seconds = jsonGetInt(body, "seconds", 1);
+    const auto guard = app_.lock();
     app_.tick(seconds);
     return httpResponse(200, app_.jsonState());
   }

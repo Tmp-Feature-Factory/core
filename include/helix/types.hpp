@@ -46,6 +46,28 @@ struct TimerSnapshot {
   bool running = false;
 };
 
+/** One block that ran out. `soundEnabled` is the setting at that moment. */
+struct CompletionAlert {
+  TimerPhase block = TimerPhase::Idle;
+  bool soundEnabled = true;
+};
+
+struct AlertEffects {
+  bool playSound = false;
+  bool requestAttention = false;
+};
+
+inline AlertEffects alertEffects(const CompletionAlert& alert, bool windowActive) {
+  return {alert.soundEnabled, !windowActive};
+}
+
+/** What the Timer screen offers after a block ran out. */
+struct NextStep {
+  std::string message;
+  std::string buttonLabel;
+  std::string action;
+};
+
 struct ScreenInfo {
   ScreenId id;
   std::string name;

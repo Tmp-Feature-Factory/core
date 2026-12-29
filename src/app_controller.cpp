@@ -1,6 +1,7 @@
 #include "helix/app_controller.hpp"
 
 #include <sstream>
+#include <utility>
 
 namespace helix {
 
@@ -13,10 +14,12 @@ void AppController::syncTimerSettings() {
 }
 
 bool AppController::performAction(const std::string& action) {
+  const auto guard = lock();
   return performAction(screens_.current(), action);
 }
 
 bool AppController::performAction(ScreenId screen, const std::string& action) {
+  const auto guard = lock();
   lastAction_ = action;
 
   if (action.rfind("goto_", 0) == 0) {
@@ -37,16 +40,55 @@ bool AppController::performAction(ScreenId screen, const std::string& action) {
 }
 
 void AppController::tick(int seconds) {
+  const auto guard = lock();
   const auto before = timer_.snapshot();
-  const bool completed = timer_.tick(seconds);
-  if (completed && before.phase == TimerPhase::Focus) {
+  if (!timer_.tick(seconds)) {
+    return;
+  }
+  if (before.block == TimerPhase::Focus) {
     sessions_.add(before.totalSeconds, true, "Focus complete");
   }
+  lastCompletedBlock_ = before.block;
+  pendingAlerts_.push_back({before.block, settings_.get().soundEnabled});
+}
+
+std::vector<CompletionAlert> AppController::takeAlerts() {
+  const auto guard = lock();
+  return std::exchange(pendingAlerts_, {});
+}
+
+std::optional<TimerPhase> AppController::lastCompletedBlock() const {
+  const auto guard = lock();
+  return lastCompletedBlock_;
+}
+
+std::optional<NextStep> AppController::nextStep() const {
+  const auto guard = lock();
+  if (!lastCompletedBlock_) {
+    return std::nullopt;
+  }
+  if (*lastCompletedBlock_ == TimerPhase::Break) {
+    return NextStep{"Break complete, ready to focus?", "Start focus", "start"};
+  }
+  // The timer's own settings are the ones startBreak() will use.
+  const auto& s = timer_.settings();
+  if (longBreakDue()) {
+    return NextStep{"Focus complete, take a " + std::to_string(s.longBreakMinutes) + " min long break",
+                    "Start long break", "start_break"};
+  }
+  return NextStep{"Focus complete, take a " + std::to_string(s.breakMinutes) + " min break", "Start break",
+                  "start_break"};
+}
+
+bool AppController::longBreakDue() const {
+  const int count = timer_.completedFocusCount();
+  return count > 0 && count % settings_.get().sessionsUntilLongBreak == 0;
 }
 
 bool AppController::onTimerAction(const std::string& action) {
   if (action == "start") {
     timer_.startFocus();
+    lastCompletedBlock_.reset();
     return true;
   }
   if (action == "pause") {
@@ -59,6 +101,7 @@ bool AppController::onTimerAction(const std::string& action) {
   }
   if (action == "reset") {
     timer_.reset();
+    lastCompletedBlock_.reset();
     return true;
   }
   if (action == "skip") {
@@ -70,11 +113,8 @@ bool AppController::onTimerAction(const std::string& action) {
     return true;
   }
   if (action == "start_break") {
-    const auto& s = settings_.get();
-    const bool longBreak =
-        timer_.completedFocusCount() > 0 &&
-        (timer_.completedFocusCount() % s.sessionsUntilLongBreak) == 0;
-    timer_.startBreak(longBreak);
+    timer_.startBreak(longBreakDue());
+    lastCompletedBlock_.reset();
     return true;
   }
   return false;
@@ -133,6 +173,7 @@ bool AppController::onSessionsAction(const std::string& action) {
 }
 
 std::string AppController::jsonState() const {
+  const auto guard = lock();
   const auto snap = timer_.snapshot();
   const auto screen = screens_.info(screens_.current());
   const auto settings = settings_.get();
@@ -180,6 +221,13 @@ std::string AppController::jsonState() const {
         << "}";
   }
   out << "]},"
+      << "\"lastCompletedBlock\":";
+  if (lastCompletedBlock_) {
+    out << "\"" << toString(*lastCompletedBlock_) << "\"";
+  } else {
+    out << "null";
+  }
+  out << ","
       << "\"lastAction\":\"" << lastAction_ << "\""
       << "}";
   return out.str();
