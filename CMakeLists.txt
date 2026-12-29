@@ -64,6 +64,7 @@ if(HELIX_BUILD_GUI)
 
   add_library(helix_gui
     src/gui/desktop_app.cpp
+    src/gui/chime_player.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
