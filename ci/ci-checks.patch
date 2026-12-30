@@ -1,0 +1,62 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index f0e3dce..63147c4 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -33,6 +33,28 @@ jobs:
+       - name: Test
+         run: ctest --test-dir build -C Release --output-on-failure
+ 
++  thread-sanitizer:
++    name: ThreadSanitizer (ubuntu-latest)
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Install build tools
++        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
++
++      - name: Configure with TSan (logic + unit tests)
++        run: >
++          cmake -S . -B build-tsan -G Ninja
++          -DHELIX_BUILD_GUI=OFF -DHELIX_BUILD_TESTS=ON
++          -DCMAKE_BUILD_TYPE=RelWithDebInfo
++          -DCMAKE_CXX_FLAGS="-fsanitize=thread -g"
++          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
++
++      - name: Test under TSan
++        env:
++          TSAN_OPTIONS: halt_on_error=1
++        run: ctest --test-dir build-tsan --output-on-failure
++
+   desktop-app:
+     name: Desktop app (${{ matrix.os }})
+     runs-on: ${{ matrix.os }}
+@@ -48,7 +70,8 @@ jobs:
+         run: |
+           sudo apt-get update
+           sudo apt-get install -y cmake ninja-build libgl1-mesa-dev \
+-            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libx11-dev
++            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libx11-dev \
++            xvfb xauth
+ 
+       - name: Configure desktop GUI
+         run: >
+@@ -88,6 +111,18 @@ jobs:
+           curl -sf -X POST http://127.0.0.1:7420/api/action \
+             -H 'Content-Type: application/json' \
+             -d '{"action":"goto_settings"}' | grep -q '"id":"settings"'
++          # Headless completion: the state reports it, no sound or window involved.
++          curl -sf -X POST http://127.0.0.1:7420/api/action \
++            -H 'Content-Type: application/json' -d '{"action":"start"}' >/dev/null
++          curl -sf -X POST http://127.0.0.1:7420/api/tick \
++            -H 'Content-Type: application/json' -d '{"seconds":9999}' \
++            | grep -q '"lastCompletedBlock":"focus"'
++          echo "BIN=$BIN" >> "$GITHUB_ENV"
++
++      - name: Window checks (Linux, Xvfb)
++        if: runner.os == 'Linux'
++        shell: bash
++        run: xvfb-run -a tests/window_checks.sh "$BIN" 7430
+ 
+       - name: Upload unsigned desktop artifact
+         uses: actions/upload-artifact@v4
