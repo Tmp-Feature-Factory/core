@@ -1,5 +1,7 @@
 #include "helix/desktop_app.hpp"
 
+#include "chime_player.hpp"
+
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -294,9 +296,26 @@ void drawHeader(AppController& app, const ThemePalette& pal, float shellWidth) {
   ImGui::SetCursorScreenPos(ImVec2(origin.x, navY + 40.0f + 20.0f));
 }
 
+void drawNextStep(AppController& app, const NextStep& step, const ThemePalette& pal, ImVec2 min, ImVec2 max) {
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled(min, max, pal.surface, 14.0f);
+  dl->AddRect(min, max, pal.accent, 14.0f, 0, 1.5f);
+
+  const float midY = (min.y + max.y) * 0.5f;
+  dl->AddCircleFilled(ImVec2(min.x + 24, midY), 5.0f, pal.accent, 16);
+  const ImVec2 ts = ImGui::CalcTextSize(step.message.c_str());
+  dl->AddText(ImVec2(min.x + 42, midY - ts.y * 0.5f), pal.text, step.message.c_str());
+
+  const ImVec2 button(160, 36);
+  ImGui::SetCursorScreenPos(ImVec2(max.x - button.x - 16, midY - button.y * 0.5f));
+  // The footer has buttons with the same labels, so the ID needs a suffix.
+  if (pillButton((step.buttonLabel + "##next").c_str(), pal, button, true)) app.performAction(step.action);
+}
+
 void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
   const auto snap = app.timer().snapshot();
   const auto settings = app.settings().get();
+  const auto nextStep = app.nextStep();
   const int display = snap.phase == TimerPhase::Idle ? settings.focusMinutes * 60 : snap.remainingSeconds;
   float progress = 0.0f;
   if (snap.totalSeconds > 0) {
@@ -307,13 +326,19 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
   const float footerH = 72.0f;
-  const ImVec2 center(L.colX + L.colW * 0.5f, L.contentMin.y + (L.contentMax.y - L.contentMin.y - footerH) * 0.45f);
-  const float radius = std::min(L.colW, L.contentMax.y - L.contentMin.y - footerH) * 0.32f;
+  const float nextStepH = 56.0f;
+  const float reservedH = footerH + (nextStep ? nextStepH + kGap : 0.0f);
+  const ImVec2 center(L.colX + L.colW * 0.5f, L.contentMin.y + (L.contentMax.y - L.contentMin.y - reservedH) * 0.45f);
+  const float radius = std::min(L.colW, L.contentMax.y - L.contentMin.y - reservedH) * 0.32f;
   drawOrbitalTimer(dl, center, radius, progress, pal, formatTime(display).c_str(), phaseLabel(snap.phase),
                    0.5f + 0.5f * std::sin(t * 2.4f));
 
   // Footer inside content bounds, full content width (not only column) for balance
   const float footerY = L.contentMax.y - footerH;
+  if (nextStep) {
+    drawNextStep(app, *nextStep, pal, ImVec2(L.contentMin.x, footerY - kGap - nextStepH),
+                 ImVec2(L.contentMax.x, footerY - kGap));
+  }
   dl->AddRectFilled(ImVec2(L.contentMin.x, footerY), ImVec2(L.contentMax.x, L.contentMax.y), IM_COL32(10, 14, 32, 200),
                     14.0f);
   dl->AddLine(ImVec2(L.contentMin.x, footerY), ImVec2(L.contentMax.x, footerY), IM_COL32(130, 165, 255, 70), 1.0f);
@@ -348,7 +373,7 @@ void drawTimerScreen(AppController& app, const ThemePalette& pal, float t) {
                                                           : 220.0f;
   ImGui::SetCursorScreenPos(ImVec2(L.contentMax.x - actionsW - 16, chipY));
   if (snap.phase == TimerPhase::Idle) {
-    if (pillButton("Start focus", pal, ImVec2(140, 36), true)) app.performAction("start");
+    if (pillButton("Start focus", pal, ImVec2(140, 36), !nextStep)) app.performAction("start");
     ImGui::SameLine(0, 10);
     if (pillButton("Start break", pal, ImVec2(120, 36), false)) app.performAction("start_break");
   } else if (snap.running) {
@@ -519,6 +544,7 @@ void drawAboutScreen(const ThemePalette& pal) {
 }
 
 void renderFrame(AppController& app, GLFWwindow* window, float now) {
+  auto guard = app.lock(); // the HTTP thread may change state at any time
   ImGuiIO& io = ImGui::GetIO();
   const auto pal = paletteFor(app.settings().get().theme);
   applyStyle(ImGui::GetStyle(), pal);
@@ -562,6 +588,7 @@ void renderFrame(AppController& app, GLFWwindow* window, float now) {
   ImGui::EndChild();
   ImGui::End();
   ImGui::Render();
+  guard.unlock(); // waiting for vsync below must not block the HTTP thread
 
   int displayW = 0, displayH = 0;
   glfwGetFramebufferSize(window, &displayW, &displayH);
@@ -636,20 +663,32 @@ void shutdownGlfwWindow(GLFWwindow* window) {
   glfwTerminate();
 }
 
+void deliverAlerts(AppController& app, GLFWwindow* window, ChimePlayer& chime) {
+  for (const auto& alert : app.takeAlerts()) {
+    const bool active = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
+    const auto effects = alertEffects(alert, active);
+    if (effects.playSound) chime.play(alert.block);
+    if (effects.requestAttention) glfwRequestWindowAttention(window);
+  }
+}
+
 } // namespace
 
 int runDesktopApp(AppController& app, const char* title) {
   GLFWwindow* window = nullptr;
   if (!initGlfwWindow(&window, title, true)) return 1;
 
+  ChimePlayer chime;
   double lastTick = glfwGetTime();
   while (!glfwWindowShouldClose(window)) {
     glfwPollEvents();
     const double now = glfwGetTime();
     if (now - lastTick >= 1.0) {
-      app.tick(static_cast<int>(now - lastTick));
-      lastTick = now;
+      const int elapsed = static_cast<int>(now - lastTick);
+      app.tick(elapsed);
+      lastTick += elapsed; // keep the fraction, or blocks run long
     }
+    deliverAlerts(app, window, chime); // every frame: /api/tick completes blocks too
     renderFrame(app, window, static_cast<float>(now));
   }
 

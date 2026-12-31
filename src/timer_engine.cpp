@@ -13,14 +13,14 @@ void TimerEngine::applySettings(const Settings& settings) {
 }
 
 void TimerEngine::startFocus() {
-  phase_ = TimerPhase::Focus;
+  phase_ = block_ = TimerPhase::Focus;
   totalSeconds_ = settings_.focusMinutes * 60;
   remainingSeconds_ = totalSeconds_;
   running_ = true;
 }
 
 void TimerEngine::startBreak(bool longBreak) {
-  phase_ = TimerPhase::Break;
+  phase_ = block_ = TimerPhase::Break;
   const int minutes = longBreak ? settings_.longBreakMinutes : settings_.breakMinutes;
   totalSeconds_ = minutes * 60;
   remainingSeconds_ = totalSeconds_;
@@ -36,18 +36,13 @@ void TimerEngine::pause() {
 
 void TimerEngine::resume() {
   if (phase_ == TimerPhase::Paused && remainingSeconds_ > 0) {
-    // Infer prior phase from completed count / remaining — treat as focus if total matches focus.
-    if (totalSeconds_ == settings_.focusMinutes * 60) {
-      phase_ = TimerPhase::Focus;
-    } else {
-      phase_ = TimerPhase::Break;
-    }
+    phase_ = block_;
     running_ = true;
   }
 }
 
 void TimerEngine::reset() {
-  phase_ = TimerPhase::Idle;
+  phase_ = block_ = TimerPhase::Idle;
   remainingSeconds_ = 0;
   totalSeconds_ = 0;
   running_ = false;
@@ -56,12 +51,10 @@ void TimerEngine::reset() {
 void TimerEngine::skip() {
   remainingSeconds_ = 0;
   running_ = false;
-  if (phase_ == TimerPhase::Focus || (phase_ == TimerPhase::Paused && totalSeconds_ == settings_.focusMinutes * 60)) {
+  if (block_ == TimerPhase::Focus) {
     ++completedFocusCount_;
-    phase_ = TimerPhase::Idle;
-  } else {
-    phase_ = TimerPhase::Idle;
   }
+  phase_ = block_ = TimerPhase::Idle;
 }
 
 bool TimerEngine::tick(int seconds) {
@@ -74,18 +67,17 @@ bool TimerEngine::tick(int seconds) {
   }
   remainingSeconds_ = 0;
   running_ = false;
-  if (phase_ == TimerPhase::Focus) {
+  if (block_ == TimerPhase::Focus) {
     ++completedFocusCount_;
-    phase_ = TimerPhase::Idle;
-    return true;
   }
-  phase_ = TimerPhase::Idle;
+  phase_ = block_ = TimerPhase::Idle;
   return true;
 }
 
 TimerSnapshot TimerEngine::snapshot() const {
   TimerSnapshot snap;
   snap.phase = phase_;
+  snap.block = block_;
   snap.remainingSeconds = remainingSeconds_;
   snap.totalSeconds = totalSeconds_;
   snap.completedFocusCount = completedFocusCount_;

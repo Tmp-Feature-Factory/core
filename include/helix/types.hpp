@@ -39,10 +39,33 @@ struct SessionRecord {
 
 struct TimerSnapshot {
   TimerPhase phase = TimerPhase::Idle;
+  TimerPhase block = TimerPhase::Idle; // Focus or Break, kept while paused
   int remainingSeconds = 0;
   int totalSeconds = 0;
   int completedFocusCount = 0;
   bool running = false;
+};
+
+/** One block that ran out. `soundEnabled` is the setting at that moment. */
+struct CompletionAlert {
+  TimerPhase block = TimerPhase::Idle;
+  bool soundEnabled = true;
+};
+
+struct AlertEffects {
+  bool playSound = false;
+  bool requestAttention = false;
+};
+
+inline AlertEffects alertEffects(const CompletionAlert& alert, bool windowActive) {
+  return {alert.soundEnabled, !windowActive};
+}
+
+/** What the Timer screen offers after a block ran out. */
+struct NextStep {
+  std::string message;
+  std::string buttonLabel;
+  std::string action;
 };
 
 struct ScreenInfo {

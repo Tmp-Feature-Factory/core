@@ -27,6 +27,7 @@ public:
 private:
   Settings settings_;
   TimerPhase phase_ = TimerPhase::Idle;
+  TimerPhase block_ = TimerPhase::Idle;
   int remainingSeconds_ = 0;
   int totalSeconds_ = 0;
   int completedFocusCount_ = 0;
