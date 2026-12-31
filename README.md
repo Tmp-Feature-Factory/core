@@ -79,6 +79,11 @@ The desktop process can expose a local automation port so e2e suites can drive t
 
 In `/api/state`, `lastCompletedBlock` is `"focus"` or `"break"` after that block runs out. It is `null` at startup and once a block starts or the timer is reset.
 
+Two more fields help tests check alerts without audio:
+
+- `completedBlockCount`: how many blocks have run out since launch. It goes up by one per block that runs out, never on Skip or Reset. Compare it before and after to tell two completions of the same type apart.
+- `longBreakDue`: `true` when `start_break` would start a long break now, by the same rule as the Timer message.
+
 Signing / notarization is intentionally not required for local and CI builds.
 
 ## Package (unsigned)

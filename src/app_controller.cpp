@@ -49,6 +49,7 @@ void AppController::tick(int seconds) {
     sessions_.add(before.totalSeconds, true, "Focus complete");
   }
   lastCompletedBlock_ = before.block;
+  ++completedBlockCount_;
   pendingAlerts_.push_back({before.block, settings_.get().soundEnabled});
 }
 
@@ -80,7 +81,13 @@ std::optional<NextStep> AppController::nextStep() const {
                   "start_break"};
 }
 
+int AppController::completedBlockCount() const {
+  const auto guard = lock();
+  return completedBlockCount_;
+}
+
 bool AppController::longBreakDue() const {
+  const auto guard = lock();
   const int count = timer_.completedFocusCount();
   return count > 0 && count % settings_.get().sessionsUntilLongBreak == 0;
 }
@@ -229,6 +236,8 @@ std::string AppController::jsonState() const {
   }
   out << ","
       << "\"lastAction\":\"" << lastAction_ << "\""
+      << ",\"completedBlockCount\":" << completedBlockCount_
+      << ",\"longBreakDue\":" << (longBreakDue() ? "true" : "false")
       << "}";
   return out.str();
 }

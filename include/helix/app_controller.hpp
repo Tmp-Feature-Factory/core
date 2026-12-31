@@ -53,11 +53,16 @@ public:
   /** Next step to offer while lastCompletedBlock() has a value. */
   std::optional<NextStep> nextStep() const;
 
+  /** Blocks that ran out since launch. Skip and Reset do not count. */
+  int completedBlockCount() const;
+
+  /** Whether start_break would start a long break now. */
+  bool longBreakDue() const;
+
   std::string jsonState() const;
 
 private:
   void syncTimerSettings();
-  bool longBreakDue() const;
   bool onTimerAction(const std::string& action);
   bool onSettingsAction(const std::string& action);
   bool onSessionsAction(const std::string& action);
@@ -68,6 +73,7 @@ private:
   SessionStore sessions_;
   std::string lastAction_;
   std::optional<TimerPhase> lastCompletedBlock_;
+  int completedBlockCount_ = 0;
   std::vector<CompletionAlert> pendingAlerts_;
   mutable std::recursive_mutex mutex_;
 };
