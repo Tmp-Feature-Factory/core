@@ -50,6 +50,9 @@ jobs:
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -g"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
 
+      - name: Build with TSan
+        run: cmake --build build-tsan -j 4
+
       - name: Test under TSan
         env:
           TSAN_OPTIONS: halt_on_error=1
@@ -112,6 +115,9 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"action":"goto_settings"}' | grep -q '"id":"settings"'
           # Headless completion: the state reports it, no sound or window involved.
+          curl -sf -X POST http://127.0.0.1:7420/api/action \
+            -H 'Content-Type: application/json' \
+            -d '{"action":"goto_timer"}' | grep -q '"id":"timer"'
           curl -sf -X POST http://127.0.0.1:7420/api/action \
             -H 'Content-Type: application/json' -d '{"action":"start"}' >/dev/null
           curl -sf -X POST http://127.0.0.1:7420/api/tick \
