@@ -1,0 +1,41 @@
+name: Bug Report
+description: File a bug report
+title: "[Bug]: provide-summary-here"
+type: Bug
+labels: ["bug"]
+body:
+  - type: textarea
+    id: actual
+    attributes:
+      description:
+      label: Description
+      value: |
+        #### Steps to reproduce
+        1. 
+        2. 
+        3. 
+        
+        #### Actual result
+        
+        #### Expected result
+        
+        #### Notes
+        
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      value: 
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Platforms
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux

@@ -1,0 +1,22 @@
+name: Test case
+description: Add a Test Case
+title: "Test case summary"
+type: Test case
+labels: ["test case"]
+body:
+  - type: textarea
+    id: testcase
+    attributes:
+      description:
+      label: Test case Steps
+      value: |
+        #### Test steps :
+        1. 
+        2. 
+        3. 
+        
+        
+        **Expected result:** 
+        
+    validations:
+      required: true
