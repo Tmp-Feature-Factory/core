@@ -60,6 +60,12 @@ tests/window_checks.sh ./build/helix                                  # Linux
 tests/window_checks.sh ./build/Helix.app/Contents/MacOS/Helix         # macOS
 ```
 
+CI runs the unit tests on all three systems, plus three checks on Ubuntu:
+
+- **ThreadSanitizer**: the unit tests built with `-fsanitize=thread`, including the test that ticks and reads the state from two threads.
+- **Headless completion**: `--headless --api`, then `start` and a long `/api/tick`, then checks `lastCompletedBlock` and `completedBlockCount`.
+- **Window checks**: `tests/window_checks.sh` against the real window under `xvfb-run`.
+
 ### Desktop automation port (optional)
 
 The desktop process can expose a local automation port so e2e suites can drive the **same screens** as the window:
